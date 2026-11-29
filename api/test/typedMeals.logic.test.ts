@@ -60,6 +60,12 @@ describe('slotSetInputSchema with custom meals', () => {
     ).toBe(false)
   })
 
+  it('rejects a malformed link without throwing', () => {
+    const parse = () => slotSetInputSchema.safeParse({ kind: 'custom', linkUrl: 'not a url' })
+    expect(parse).not.toThrow()
+    expect(parse().success).toBe(false)
+  })
+
   it('rejects text over 120 characters', () => {
     expect(
       slotSetInputSchema.safeParse({ kind: 'custom', freeText: 'a'.repeat(121) }).success,

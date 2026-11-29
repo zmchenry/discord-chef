@@ -143,8 +143,7 @@ export const slotSetInputSchema = z
       .string()
       .trim()
       .max(2000)
-      .url()
-      .refine((u) => /^https?:$/.test(new URL(u).protocol), 'linkUrl must be http or https')
+      .refine((u) => URL.canParse(u) && /^https?:$/.test(new URL(u).protocol), 'linkUrl must be an http or https URL')
       .nullable()
       .default(null),
     locked: z.boolean().optional(),
