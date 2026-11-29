@@ -30,7 +30,7 @@ export const mealSchema = z.enum(['breakfast', 'lunch', 'dinner'])
 export type Meal = z.infer<typeof mealSchema>
 export const MEALS = mealSchema.options
 
-export const slotKindSchema = z.enum(['recipe', 'leftovers', 'eat_out', 'skip'])
+export const slotKindSchema = z.enum(['recipe', 'leftovers', 'eat_out', 'skip', 'custom'])
 export type SlotKind = z.infer<typeof slotKindSchema>
 
 export const slotSourceSchema = z.enum(['manual', 'auto', 'suggested'])

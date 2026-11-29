@@ -70,10 +70,24 @@ export const weekSlotSchema = z.object({
   kind: slotKindSchema,
   recipeId: z.string().nullable(),
   recipe: slotRecipeSchema.nullable(),
+  freeText: z.string().nullable().default(null),
+  linkUrl: z.string().nullable().default(null),
   source: slotSourceSchema,
   locked: z.boolean(),
 })
 export type WeekSlot = z.infer<typeof weekSlotSchema>
+
+export function customTitle(freeText: string | null, linkUrl: string | null): string {
+  if (freeText) return freeText
+  if (linkUrl) {
+    try {
+      return new URL(linkUrl).hostname.replace(/^www\./, '')
+    } catch {
+      return 'Link'
+    }
+  }
+  return 'Link'
+}
 
 // One calendar event as a day card lists it: '3:30–6:30 Soccer', 'All day · Trip'.
 export const dayEventSchema = z.object({
@@ -124,6 +138,15 @@ export const slotSetInputSchema = z
   .object({
     kind: slotKindSchema,
     recipeId: z.string().nullable().default(null),
+    freeText: z.string().trim().min(1).max(120).nullable().default(null),
+    linkUrl: z
+      .string()
+      .trim()
+      .max(2000)
+      .url()
+      .refine((u) => /^https?:$/.test(new URL(u).protocol), 'linkUrl must be http or https')
+      .nullable()
+      .default(null),
     locked: z.boolean().optional(),
     // 'suggested' when accepting a recommendation. Defaults to manual.
     source: z.enum(['manual', 'suggested']).default('manual'),
@@ -131,6 +154,10 @@ export const slotSetInputSchema = z
   .refine((s) => (s.kind === 'recipe') === (s.recipeId !== null), {
     message: 'recipeId is required exactly when kind is "recipe"',
     path: ['recipeId'],
+  })
+  .refine((s) => (s.kind === 'custom') === (s.freeText !== null || s.linkUrl !== null), {
+    message: 'freeText or linkUrl is required exactly when kind is "custom"',
+    path: ['freeText'],
   })
 export type SlotSetInput = z.input<typeof slotSetInputSchema>
 
