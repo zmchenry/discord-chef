@@ -12,8 +12,8 @@ import { Miniflare } from 'miniflare'
 // Each test gets its own fresh instance so tests cannot see each other's rows.
 const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../migrations')
 
-async function readMigrationStatements(): Promise<string[]> {
-  const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort()
+async function readMigrationStatements(select: (file: string) => boolean = () => true): Promise<string[]> {
+  const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql') && select(f)).sort()
   const statements: string[] = []
   for (const file of files) {
     const sql = await readFile(path.join(MIGRATIONS_DIR, file), 'utf-8')
@@ -40,7 +40,15 @@ export interface TestDb {
   dispose(): Promise<void>
 }
 
-export async function createTestDb(opts: { photos?: boolean } = {}): Promise<TestDb> {
+export async function applyMigration(db: D1Database, prefix: string): Promise<void> {
+  for (const stmt of await readMigrationStatements((f) => f.startsWith(prefix))) {
+    await db.prepare(stmt).run()
+  }
+}
+
+// `through` stops after the migration with that four-digit prefix, so a test
+// can seed rows under an older schema and then apply a later migration itself.
+export async function createTestDb(opts: { photos?: boolean; through?: string } = {}): Promise<TestDb> {
   // The `miniflare` devDependency is pinned to the build fire-calculator
   // uses, separately from the newer one wrangler bundles: later 5.x betas
   // replaced this single-worker options shape with a different config model.
@@ -53,7 +61,8 @@ export async function createTestDb(opts: { photos?: boolean } = {}): Promise<Tes
   })
 
   const db = await mf.getD1Database('DB')
-  for (const stmt of await readMigrationStatements()) {
+  const { through } = opts
+  for (const stmt of await readMigrationStatements((f) => through === undefined || f.slice(0, 4) <= through)) {
     await db.prepare(stmt).run()
   }
 
