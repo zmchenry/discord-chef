@@ -71,7 +71,7 @@ function prompt(entries: MealEntry[], meta: Map<string, RecipeMeta>, box: Map<st
   }
   const log = entries.map((e) => {
     const id = eatenRecipeId(e) ?? e.plannedRecipeId
-    const what = e.status === 'swapped' && !e.recipeId ? (e.freeText ?? 'something else') : id ? (meta.get(id)?.title ?? 'a recipe') : e.plannedKind === 'leftovers' ? 'leftovers' : ''
+    const what = e.status === 'swapped' && !e.recipeId ? (e.freeText ?? 'something else') : id ? (meta.get(id)?.title ?? 'a recipe') : e.plannedKind === 'leftovers' ? 'leftovers' : (e.plannedText ?? '')
     const rating = e.rating === 1 ? ' 👍' : e.rating === -1 ? ' 👎' : ''
     return `${e.date} ${e.meal}: ${STATUS_WORD[e.status]} ${what}${rating}${e.confirmed ? '' : ' (assumed from the plan)'}`.trim()
   })

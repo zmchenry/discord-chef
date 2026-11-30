@@ -8,7 +8,7 @@ import {
 } from '../../../shared/nutrition/recipe'
 import { normalizeGoal, normalizeGoals } from '../../../shared/nutrition/goals'
 import type { Goals, WeekSlotIn } from '../../../shared/nutrition/week'
-import { addDays } from '../../../shared/planningApi'
+import { addDays, customTitle } from '../../../shared/planningApi'
 import type { Meal, SlotKind } from '../../../shared/schema'
 import { getSetting, setSetting } from '../planning/db'
 
@@ -144,6 +144,8 @@ interface SlotRow {
   meal: Meal
   kind: SlotKind
   recipe_id: string | null
+  free_text: string | null
+  link_url: string | null
   slot_key: string | null
   total: number | null
 }
@@ -155,7 +157,7 @@ export const slotKey = (kind: SlotKind, recipeId: string | null) => (kind === 'r
 export async function weekSlots(db: D1Database, weekId: string): Promise<Array<WeekSlotIn & { id: number }>> {
   const { results } = await db
     .prepare(
-      `SELECT ps.id, ps.day, ps.meal, ps.kind, ps.recipe_id, p.slot_key, p.total
+      `SELECT ps.id, ps.day, ps.meal, ps.kind, ps.recipe_id, ps.free_text, ps.link_url, p.slot_key, p.total
        FROM plan_slots ps LEFT JOIN plan_slot_portions p ON p.slot_id = ps.id
        WHERE ps.week_id = ?1`,
     )
@@ -167,6 +169,7 @@ export async function weekSlots(db: D1Database, weekId: string): Promise<Array<W
     meal: r.meal,
     kind: r.kind,
     recipeId: r.recipe_id,
+    plannedText: r.kind === 'custom' ? customTitle(r.free_text, r.link_url) : null,
     servings: r.slot_key === slotKey(r.kind, r.recipe_id) && r.total ? r.total : null,
   }))
 }

@@ -55,6 +55,15 @@ describe('resolveEntry: a past planned meal counts as eaten unless marked otherw
     expect([e!.status, e!.confirmed, eatenRecipeId(e!), isEaten(e!)]).toEqual(expected)
   })
 
+  it('a past typed meal counts as eaten, by its name', () => {
+    const e = resolveEntry(
+      { date: '2026-11-23', meal: 'dinner', kind: 'custom', recipeId: null, plannedText: 'tacos' },
+      null,
+      NOW,
+    )
+    expect(e).toMatchObject({ status: 'eaten', confirmed: false, plannedText: 'tacos', recipeId: null })
+  })
+
   it('merges plan and log into one entry per meal, newest first', () => {
     const entries = resolveEntries(
       [slot('2026-11-23', 'dinner', 'recipe'), slot('2026-11-24', 'breakfast', 'recipe'), slot('2026-11-24', 'dinner', 'recipe')],

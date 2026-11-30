@@ -70,9 +70,9 @@ describe('cron window and dedupe', () => {
   it('formats the daily message with a thaw line, and skips an empty day', () => {
     const msg = dailyCookingMessage(
       [
-        { meal: 'dinner', kind: 'recipe', title: 'Chicken Tikka' },
-        { meal: 'breakfast', kind: 'recipe', title: 'Pancakes' },
-        { meal: 'lunch', kind: 'leftovers', title: null },
+        { meal: 'dinner', kind: 'recipe', title: 'Chicken Tikka', free_text: null, link_url: null },
+        { meal: 'breakfast', kind: 'recipe', title: 'Pancakes', free_text: null, link_url: null },
+        { meal: 'lunch', kind: 'leftovers', title: null, free_text: null, link_url: null },
       ],
       ['chicken thighs'],
     )
@@ -80,7 +80,17 @@ describe('cron window and dedupe', () => {
     expect(msg?.body).toBe(
       'Breakfast: Pancakes\nLunch: Leftovers\nDinner: Chicken Tikka\nThaw the chicken thighs tonight for tomorrow.',
     )
-    expect(dailyCookingMessage([{ meal: 'dinner', kind: 'skip', title: null }], [])).toBeNull()
+    expect(dailyCookingMessage([{ meal: 'dinner', kind: 'skip', title: null, free_text: null, link_url: null }], [])).toBeNull()
+  })
+
+  it('lists a typed meal by its name', () => {
+    const typed = dailyCookingMessage([{ meal: 'dinner', kind: 'custom', title: null, free_text: 'tacos', link_url: null }], [])
+    expect(typed).toMatchObject({ title: 'Tonight: tacos', body: 'Dinner: tacos' })
+    const link = dailyCookingMessage(
+      [{ meal: 'dinner', kind: 'custom', title: null, free_text: null, link_url: 'https://www.instagram.com/reel/abc/' }],
+      [],
+    )
+    expect(link?.body).toBe('Dinner: instagram.com')
   })
 })
 

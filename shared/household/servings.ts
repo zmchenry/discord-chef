@@ -95,7 +95,7 @@ export function planServings(input: PlanServingsInput): MealServings[] {
         factor: null,
       }
       if (slot?.kind === 'leftovers' && previousDinner) previousDinner.leftovers += servings
-      if (meal === 'dinner' && slot?.kind === 'recipe' && slot.recipeId) lastDinner = ms
+      if (meal === 'dinner' && (slot?.kind === 'custom' || (slot?.kind === 'recipe' && slot.recipeId))) lastDinner = ms
       out.push(ms)
     }
   }

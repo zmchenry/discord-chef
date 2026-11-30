@@ -41,6 +41,8 @@ export interface PlanSlotLite {
   meal: Meal
   kind: SlotKind
   recipeId: string | null
+  /** The display name of a typed (custom) meal. */
+  plannedText?: string | null
 }
 
 /** What happened at one meal, merged from the plan and the log. */
@@ -52,6 +54,8 @@ export interface MealEntry {
   confirmed: boolean
   plannedKind: SlotKind | null
   plannedRecipeId: string | null
+  /** The planned display name of a typed meal, else null. */
+  plannedText: string | null
   /** What was eaten: the planned recipe when eaten, the swapped-in one when swapped. */
   recipeId: string | null
   freeText: string | null
@@ -80,6 +84,7 @@ const DEFAULT_STATUS: Record<SlotKind, MealStatus> = {
   leftovers: 'eaten',
   eat_out: 'ate_out',
   skip: 'skipped',
+  custom: 'eaten',
 }
 
 /** Null for a meal nobody planned or logged, and for one still to come (unless logged). */
@@ -87,7 +92,7 @@ export function resolveEntry(slot: PlanSlotLite | null, log: MealLog | null, now
   const date = log?.date ?? slot?.date
   const meal = log?.meal ?? slot?.meal
   if (!date || !meal) return null
-  const planned = { plannedKind: slot?.kind ?? null, plannedRecipeId: slot?.recipeId ?? null }
+  const planned = { plannedKind: slot?.kind ?? null, plannedRecipeId: slot?.recipeId ?? null, plannedText: slot?.plannedText ?? null }
   if (log) {
     const recipeId =
       log.status === 'eaten' ? (log.recipeId ?? slot?.recipeId ?? null) : log.status === 'swapped' ? log.recipeId : null
@@ -416,6 +421,7 @@ export const historyEntrySchema = z.object({
   confirmed: z.boolean(),
   plannedKind: slotKindSchema.nullable(),
   plannedRecipeId: z.string().nullable(),
+  plannedText: z.string().nullable().default(null),
   recipeId: z.string().nullable(),
   freeText: z.string().nullable(),
   rating: ratingSchema.nullable(),

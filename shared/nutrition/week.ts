@@ -50,6 +50,8 @@ export interface WeekSlotIn {
   recipeId: string | null
   // Servings set while planning, or null for the default (2).
   servings: number | null
+  // The display name of a typed (custom) meal.
+  plannedText?: string | null
 }
 
 export interface WeekNutritionInput {
@@ -190,6 +192,7 @@ export function weekNutrition(input: WeekNutritionInput): WeekNutritionResult {
     )
 
     const planned = servings.slice(i * 3, i * 3 + 3)
+    const typedName = (meal: Meal) => input.slots.find((x) => x.date === date && x.meal === meal && x.kind === 'custom')?.plannedText ?? null
     const dayLog = (input.foodLog ?? []).filter((l) => l.date === date)
     const counted = mealsCountedFor({ date, meals: planned }, input.history, dayLog)
     const meals = planned.map((s, j): MealNutrition => {
@@ -220,7 +223,7 @@ export function weekNutrition(input: WeekNutritionInput): WeekNutritionResult {
         history: c.history,
         replacedFor: c.replacedFor,
         recipeId: recipe ? c.recipeId : null,
-        title: recipe?.title ?? null,
+        title: recipe?.title ?? (c.history === 'swapped' ? null : typedName(s.meal)),
         portions,
         custom: s.custom,
         perServing: recipe ? roundNutrients(recipe.nutrition.perServing) : null,

@@ -119,6 +119,24 @@ describe('weekNutrition', () => {
     expect(r.people.Liz).toMatchObject({ totals: { kcal: 1000 }, daysHome: 1 })
   })
 
+  it('a typed meal is a named gap', () => {
+    const r = weekNutrition({
+      dates: ['2026-11-22'],
+      people: ['Zach', 'Liz'],
+      goals: {},
+      recipes: { a: recipe(600) },
+      away: {},
+      slots: [
+        slot('2026-11-22', 'breakfast', 'recipe', 'a'),
+        slot('2026-11-22', 'lunch', 'recipe', 'a'),
+        { ...slot('2026-11-22', 'dinner', 'custom'), plannedText: 'instagram.com' },
+      ],
+    })
+    expect(r.days[0]!.meals[2]).toMatchObject({ status: 'gap', title: 'instagram.com' })
+    expect(r.days[0]!.people.Zach).toMatchObject({ known: 2, gaps: 1 })
+    expect(r.days[0]!.people.Liz).toMatchObject({ known: 2, gaps: 1 })
+  })
+
   it('splits the first 2 servings by goals; more servings are guests', () => {
     const r = weekNutrition({
       dates: ['2026-11-22'],

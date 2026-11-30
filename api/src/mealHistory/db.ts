@@ -10,6 +10,7 @@ import {
 } from '../../../shared/mealHistory'
 import type { Candidate } from '../../../shared/planning/engine'
 import type { Meal } from '../../../shared/schema'
+import { customTitle } from '../../../shared/planningApi'
 import { localNow } from '../notifications/cron'
 
 // D1 access for meal history. loadHistory is the one to read "what was
@@ -45,12 +46,25 @@ const toLog = (r: LogRow): MealLog => ({
 export async function loadSlots(db: D1Database, from: string, to: string): Promise<PlanSlotLite[]> {
   const { results } = await db
     .prepare(
-      `SELECT date(week_id, '+' || day || ' days') AS date, meal, kind, recipe_id FROM plan_slots
+      `SELECT date(week_id, '+' || day || ' days') AS date, meal, kind, recipe_id, free_text, link_url FROM plan_slots
        WHERE week_id BETWEEN date(?1, '-6 days') AND ?2 AND date(week_id, '+' || day || ' days') BETWEEN ?1 AND ?2`,
     )
     .bind(from, to)
-    .all<{ date: string; meal: Meal; kind: PlanSlotLite['kind']; recipe_id: string | null }>()
-  return results.map((r) => ({ date: r.date, meal: r.meal, kind: r.kind, recipeId: r.recipe_id }))
+    .all<{
+      date: string
+      meal: Meal
+      kind: PlanSlotLite['kind']
+      recipe_id: string | null
+      free_text: string | null
+      link_url: string | null
+    }>()
+  return results.map((r) => ({
+    date: r.date,
+    meal: r.meal,
+    kind: r.kind,
+    recipeId: r.recipe_id,
+    plannedText: r.kind === 'custom' ? customTitle(r.free_text, r.link_url) : null,
+  }))
 }
 
 export async function loadLogs(db: D1Database, from: string, to: string): Promise<MealLog[]> {

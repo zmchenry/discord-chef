@@ -1,3 +1,4 @@
+import { customTitle } from '../../../shared/planningApi'
 import type { NotificationPref } from '../../../shared/notifications'
 import type { NotificationKind } from '../../../shared/schema'
 import { sendToUsers, subscribedUsersWithPrefs } from './store'
@@ -95,19 +96,24 @@ export interface TodaySlot {
   meal: string
   kind: string
   title: string | null
+  free_text: string | null
+  link_url: string | null
 }
+
+const slotName = (s: TodaySlot) =>
+  s.kind === 'recipe' ? s.title : s.kind === 'custom' ? customTitle(s.free_text, s.link_url) : KIND_LABEL[s.kind]
 
 // Null when nothing is planned today (skipped slots do not count).
 export function dailyCookingMessage(slots: TodaySlot[], thaw: string[]): PushMessage | null {
   const lines = slots
     .filter((s) => s.kind !== 'skip')
     .sort((a, b) => MEAL_ORDER.indexOf(a.meal) - MEAL_ORDER.indexOf(b.meal))
-    .map((s) => `${MEAL_LABEL[s.meal]}: ${s.kind === 'recipe' ? s.title : KIND_LABEL[s.kind]}`)
+    .map((s) => `${MEAL_LABEL[s.meal]}: ${slotName(s)}`)
   if (lines.length === 0) return null
-  const dinner = slots.find((s) => s.meal === 'dinner' && s.kind === 'recipe')
+  const dinner = slots.find((s) => s.meal === 'dinner' && (s.kind === 'recipe' || s.kind === 'custom'))
   if (thaw.length) lines.push(`Thaw the ${listJoin(thaw)} tonight for tomorrow.`)
   return {
-    title: dinner ? `Tonight: ${dinner.title}` : "Today's meals",
+    title: dinner ? `Tonight: ${slotName(dinner)}` : "Today's meals",
     body: lines.join('\n'),
     url: '/week',
     tag: 'daily_cooking',
@@ -118,7 +124,7 @@ async function buildDailyCooking(db: D1Database, now: LocalNow): Promise<PushMes
   const week = weekIdOf(now)
   const { results: slots } = await db
     .prepare(
-      `SELECT s.meal, s.kind, r.title FROM plan_slots s LEFT JOIN recipes r ON r.id = s.recipe_id
+      `SELECT s.meal, s.kind, r.title, s.free_text, s.link_url FROM plan_slots s LEFT JOIN recipes r ON r.id = s.recipe_id
        WHERE s.week_id = ? AND s.day = ?`,
     )
     .bind(week, now.weekday)

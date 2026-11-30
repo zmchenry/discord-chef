@@ -37,6 +37,18 @@ describe('planServings', () => {
     expect(r.find((m) => m.date === SUN && m.meal === meal)).toMatchObject(expected)
   })
 
+  it('leftovers after a typed dinner have no source', () => {
+    const TUE = '2026-11-24'
+    const WED = '2026-11-25'
+    const r = planServings({
+      dates: [MON, TUE, WED],
+      slots: [slot(MON, 'dinner', 'recipe', 'd'), slot(TUE, 'dinner', 'custom'), slot(WED, 'lunch', 'leftovers')],
+      recipeServings: { d: 4 },
+    })
+    expect(r.find((m) => m.date === WED && m.meal === 'lunch')).toMatchObject({ sourceId: null })
+    expect(r.find((m) => m.date === MON && m.meal === 'dinner')).toMatchObject({ leftovers: 0 })
+  })
+
   it('steps in halves and warns only when cooking more than planned', () => {
     expect([clampServings(2.3), clampServings(0), clampServings(40)]).toEqual([2.5, 0.5, 12])
     expect(formatServings(2.5)).toBe('2½')
