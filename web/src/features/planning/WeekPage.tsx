@@ -33,7 +33,7 @@ import { DayCard } from "./DayCard";
 import { money, shortDate } from "./format";
 import { RecommendationCard } from "./RecommendationCard";
 import { ReviewView } from "./ReviewView";
-import { useReplan, useSlotMutation, useWeek, useWeekAction, type SlotChange } from "./queries";
+import { slotToSet, useReplan, useSlotMutation, useWeek, useWeekAction, type SlotChange } from "./queries";
 import { ReplanDialog } from "./ReplanDialog";
 import { SlotSheet } from "./SlotSheet";
 
@@ -247,9 +247,7 @@ function WeekBody({
   primary: ReactNode;
 }) {
   const toggleLock = (slot: WeekSlot) =>
-    onApply([
-      { date: slot.date, meal: slot.meal, set: { kind: slot.kind, recipeId: slot.recipeId, locked: !slot.locked } },
-    ]);
+    onApply([{ date: slot.date, meal: slot.meal, set: { ...slotToSet(slot), locked: !slot.locked } }]);
 
   return (
     <>

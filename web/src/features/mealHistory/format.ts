@@ -9,13 +9,13 @@ export const STATUS: Record<MealStatus, { label: string; icon: LucideIcon }> = {
   swapped: { label: "Something else", icon: Shuffle },
 };
 
-/** What the row is called: the recipe, the free text, or the marker. */
+/** What the row is called: the recipe, the free text, the typed meal, or the marker. */
 export function entryTitle(e: HistoryEntryWire): string {
   if (e.status === "swapped") return e.recipe?.title ?? e.freeText ?? "Something else";
   if (e.plannedKind === "leftovers") return "Leftovers";
   if (e.status === "ate_out" && !e.recipe) return "Ate out";
   if (e.status === "skipped" && !e.recipe) return "Skipped";
-  return e.recipe?.title ?? "A meal";
+  return e.recipe?.title ?? e.plannedText ?? "A meal";
 }
 
 export const entryIcon = (e: HistoryEntryWire): LucideIcon | null =>

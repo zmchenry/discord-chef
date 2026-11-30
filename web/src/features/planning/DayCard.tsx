@@ -1,4 +1,4 @@
-import { Ban, CalendarClock, Lock, LockOpen, PencilLine, Plus, Repeat, Tag, Utensils, type LucideIcon } from "lucide-react";
+import { Ban, CalendarClock, Link2, Lock, LockOpen, PencilLine, Plus, Repeat, Tag, Utensils, type LucideIcon } from "lucide-react";
 
 import { useState } from "react";
 
@@ -9,7 +9,7 @@ import { ReasonText } from "../../components/ReasonText";
 import { cx } from "../../lib/cx";
 import { DayNutritionBar } from "../nutrition/DayNutritionBar";
 import { DayCardMenu } from "../scratchpad/DayCardMenu";
-import { dayName, MARKER_LABEL, MEAL_LABEL, shortDate } from "./format";
+import { dayName, MARKER_LABEL, MEAL_LABEL, shortDate, slotTitle } from "./format";
 
 const MARKER_ICON: Record<Exclude<SlotKind, "recipe">, LucideIcon> = {
   leftovers: Repeat,
@@ -149,8 +149,8 @@ function SlotRow({
   }
 
   const auto = slot.source === "auto" && !slot.locked;
-  const MarkerIcon = slot.kind !== "recipe" ? MARKER_ICON[slot.kind] : null;
-  const title = slot.kind === "recipe" ? (slot.recipe?.title ?? "Recipe") : MARKER_LABEL[slot.kind];
+  const MarkerIcon = slot.kind === "recipe" ? null : slot.kind === "custom" && slot.linkUrl ? Link2 : MARKER_ICON[slot.kind];
+  const title = slotTitle(slot);
   return (
     <div
       className={cx(
@@ -176,6 +176,7 @@ function SlotRow({
           {slot.kind === "recipe" && slot.recipe?.totalMinutes != null && (
             <span className="block text-sm text-muted">{slot.recipe.totalMinutes} min</span>
           )}
+          {slot.kind === "custom" && <span className="block text-sm text-muted">{MARKER_LABEL.custom}</span>}
         </span>
         {auto && (
           <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-primary">

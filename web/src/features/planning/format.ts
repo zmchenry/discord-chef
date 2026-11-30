@@ -1,5 +1,5 @@
 import type { Meal, SlotKind } from "../../../../shared/schema";
-import { WEEKDAY_SHORT, weekdayOf } from "../../../../shared/planningApi";
+import { customTitle, WEEKDAY_SHORT, weekdayOf, type WeekSlot } from "../../../../shared/planningApi";
 
 const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -17,6 +17,13 @@ export const MARKER_LABEL: Record<Exclude<SlotKind, "recipe">, string> = {
   skip: "Skip",
   custom: "No recipe yet",
 };
+
+// What a slot is called: the recipe, the typed meal's name or link host, or the marker.
+export function slotTitle(slot: Pick<WeekSlot, "kind" | "recipe" | "freeText" | "linkUrl">): string {
+  if (slot.kind === "recipe") return slot.recipe?.title ?? "Recipe";
+  if (slot.kind === "custom") return customTitle(slot.freeText, slot.linkUrl);
+  return MARKER_LABEL[slot.kind];
+}
 
 // The Button component's pill shape, for buttons that need their own colours.
 export const pill =

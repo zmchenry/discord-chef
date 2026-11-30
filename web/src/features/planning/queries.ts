@@ -42,6 +42,14 @@ export interface SlotChange {
   recipe?: SlotRecipe | null;
 }
 
+// The write that puts this slot's meal somewhere (a copy, a lock toggle).
+export const slotToSet = (slot: WeekSlot): NonNullable<SlotChange["set"]> => ({
+  kind: slot.kind,
+  recipeId: slot.recipeId,
+  freeText: slot.freeText,
+  linkUrl: slot.linkUrl,
+});
+
 function applyChange(week: WeekView, ch: SlotChange): WeekView {
   const others = week.slots.filter((s) => !(s.date === ch.date && s.meal === ch.meal));
   const prev = week.slots.find((s) => s.date === ch.date && s.meal === ch.meal);

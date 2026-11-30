@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import { MEALS } from "../../../../shared/schema";
 import type { WeekView } from "../../../../shared/planningApi";
 import { Button, Card } from "../../components/ui";
-import { dayName, MARKER_LABEL, MEAL_LABEL, money, shortDate } from "./format";
+import { dayName, MEAL_LABEL, money, shortDate, slotTitle } from "./format";
 import { useWeekAction } from "./queries";
 
 // The finish step: what's planned each day and what pulls double duty.
@@ -51,7 +51,7 @@ export function ReviewView({ week, onBack }: { week: WeekView; onBack: () => voi
                       {slots.map(({ meal, slot }) => (
                         <li key={meal} className="flex items-baseline gap-2">
                           <span className="w-3 shrink-0 text-xs font-bold text-muted">{MEAL_LABEL[meal][0]}</span>
-                          <span className="min-w-0">{slot!.kind === "recipe" ? slot!.recipe?.title : MARKER_LABEL[slot!.kind]}</span>
+                          <span className="min-w-0">{slotTitle(slot!)}</span>
                         </li>
                       ))}
                     </ul>

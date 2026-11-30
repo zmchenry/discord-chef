@@ -9,10 +9,12 @@ export function WithoutRecipeCard({
   query,
   initial,
   onAdd,
+  submitLabel = "Add",
 }: {
   query: string;
   initial: TypedMeal | undefined;
   onAdd: (meal: TypedMeal) => void;
+  submitLabel?: string;
 }) {
   const [typedName, setTypedName] = useState<string | null>(null);
   const [typedLink, setTypedLink] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function WithoutRecipeCard({
         }}
       />
       <Button type="submit" disabled={!name.trim() && !link.trim()}>
-        Add
+        {submitLabel}
       </Button>
     </form>
   );

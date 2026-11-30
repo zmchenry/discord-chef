@@ -9,8 +9,11 @@ import { Sheet } from "../../components/Sheet";
 import { Button, StateMessage } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { PortionSection } from "../nutrition/PortionSection";
-import { dayName, MARKER_LABEL, MEAL_LABEL, shortDate } from "./format";
-import { useSuggestions, type SlotChange } from "./queries";
+import { dayName, MEAL_LABEL, shortDate, slotTitle } from "./format";
+import { slotToSet, useSuggestions, type SlotChange } from "./queries";
+import type { TypedMeal } from "./typedMeal";
+import { TypedMealSection } from "./TypedMealSection";
+import { WithoutRecipeCard } from "./WithoutRecipeCard";
 
 const QUICK: Array<{ kind: Exclude<SlotKind, "recipe">; label: string; icon: LucideIcon }> = [
   { kind: "leftovers", label: "Leftovers", icon: Repeat },
@@ -18,9 +21,11 @@ const QUICK: Array<{ kind: Exclude<SlotKind, "recipe">; label: string; icon: Luc
   { kind: "skip", label: "Skip", icon: Ban },
 ];
 
-// The picker for one slot: search, the three markers, then ranked suggestions
-// with their reasons. Copy to other days and Clear sit behind the header's
-// more-actions button. Only a card's Add button is tappable.
+// The picker for one slot: search, the three markers, the "Without a recipe"
+// card once something is typed, then ranked suggestions with their reasons. A
+// typed meal opens on its name, with its link and Edit at the top. Copy to
+// other days and Clear sit behind the header's more-actions button. Only a
+// card's Add button is tappable.
 export function SlotSheet({
   weekId,
   day,
@@ -38,20 +43,25 @@ export function SlotSheet({
   onApply: (changes: SlotChange[]) => void;
   onClose: () => void;
 }) {
-  const [q, setQ] = useState("");
+  const typed = slot?.kind === "custom" ? slot : undefined;
+  const [q, setQ] = useState(typed?.freeText ?? "");
   const query = useDeferredValue(q);
   const suggestions = useSuggestions(weekId, day.date, meal, query);
   const [copying, setCopying] = useState(false);
   const [copyTo, setCopyTo] = useState<string[]>([]);
+  // A typed meal seeds the search with its name, so its card waits for Edit.
+  const [editing, setEditing] = useState(false);
 
   const pick = (set: SlotChange["set"], recipe?: SlotChange["recipe"]) => {
     onApply([{ date: day.date, meal, set, recipe }]);
     onClose();
   };
 
+  const addTyped = (m: TypedMeal) => pick({ kind: "custom", recipeId: null, ...m });
+
   const copy = () => {
     if (!slot) return;
-    const set = { kind: slot.kind, recipeId: slot.recipeId };
+    const set = slotToSet(slot);
     onApply(copyTo.map((date) => ({ date, meal, set, recipe: slot.recipe })));
     onClose();
   };
@@ -70,7 +80,7 @@ export function SlotSheet({
           </h2>
           {slot && (
             <p className="m-0 line-clamp-2 text-sm text-muted">
-              Now: {slot.kind === "recipe" ? (slot.recipe?.title ?? "a recipe") : MARKER_LABEL[slot.kind]}
+              Now: {slotTitle(slot)}
             </p>
           )}
         </div>
@@ -94,6 +104,19 @@ export function SlotSheet({
       </header>
 
       <div className="grid gap-3 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3">
+        {typed && (
+          <>
+            <TypedMealSection slot={typed} editing={editing} onEdit={() => setEditing(!editing)} />
+            {editing && (
+              <WithoutRecipeCard
+                query={q}
+                initial={{ freeText: typed.freeText, linkUrl: typed.linkUrl }}
+                submitLabel="Save"
+                onAdd={addTyped}
+              />
+            )}
+          </>
+        )}
         {slot && <PortionSection weekId={weekId} date={day.date} meal={meal} />}
         {slot && copying && (
           <section aria-label="Copy to other days" className="rounded-sm bg-surface p-3">
@@ -138,8 +161,8 @@ export function SlotSheet({
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search recipes"
-            aria-label="Search recipes"
+            placeholder="Search recipes, or type a meal"
+            aria-label="Search recipes, or type a meal"
             className="min-h-11 w-full border-0 bg-transparent text-base text-text outline-none placeholder:text-muted"
           />
         </label>
@@ -164,6 +187,8 @@ export function SlotSheet({
             );
           })}
         </div>
+
+        {!typed && q.trim() !== "" && <WithoutRecipeCard query={q} initial={undefined} onAdd={addTyped} />}
 
         <h3 className="m-0 mt-1 font-body text-xs font-bold uppercase tracking-wider text-muted">
           {query.trim() ? "Matches" : "Best fits"}

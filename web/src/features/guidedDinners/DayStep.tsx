@@ -7,8 +7,10 @@ import { ReasonChips } from "../../components/ReasonChips";
 import { Button, Card, StateMessage } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { FindNewForTheme } from "../discovery/FindNewForTheme";
-import { MARKER_LABEL } from "../planning/format";
+import { MARKER_LABEL, slotTitle } from "../planning/format";
 import type { SlotChange } from "../planning/queries";
+import type { TypedMeal } from "../planning/typedMeal";
+import { WithoutRecipeCard } from "../planning/WithoutRecipeCard";
 import { useDinnerIdeas } from "./api";
 
 const QUICK: Array<{ kind: Exclude<SlotKind, "recipe">; icon: LucideIcon }> = [
@@ -19,9 +21,10 @@ const QUICK: Array<{ kind: Exclude<SlotKind, "recipe">; icon: LucideIcon }> = [
 
 const OTHERS_SHOWN = 8;
 
-// One day of the guided flow: the current pick, the three markers, then every
-// dinner ranked, the theme's picks first. Each card says why it sits where it
-// does. A tap picks it right away (saved through the slot PUT).
+// One day of the guided flow: the current pick, the three markers, the search
+// with its "Without a recipe" card, then every dinner ranked, the theme's
+// picks first. Each card says why it sits where it does. A tap picks it right
+// away (saved through the slot PUT). A typed dinner is changed through Edit.
 export function DayStep({
   weekId,
   day,
@@ -40,6 +43,8 @@ export function DayStep({
   const ideas = useDinnerIdeas(weekId, day.date, query);
   const [showAll, setShowAll] = useState(false);
   const search = useRef<HTMLInputElement>(null);
+  const typed = slot?.kind === "custom" ? slot : undefined;
+  const [editing, setEditing] = useState(false);
   const theme = day.theme?.meals.includes("dinner") ? day.theme : null;
 
   const pickRecipe = (s: Suggestion) =>
@@ -47,6 +52,11 @@ export function DayStep({
       { kind: "recipe", recipeId: s.recipeId, locked: false },
       { id: s.recipeId, title: s.title, icon: s.icon, totalMinutes: s.totalMinutes },
     );
+
+  const pickTyped = (m: TypedMeal) => {
+    onPick({ kind: "custom", recipeId: null, ...m, locked: false });
+    setEditing(false);
+  };
 
   const list = ideas.data ?? [];
   const themed = theme ? list.filter((s) => s.theme) : [];
@@ -66,21 +76,29 @@ export function DayStep({
             <div className="min-w-0 flex-1">
               <p className="m-0 text-xs font-bold uppercase tracking-wider text-muted">Picked</p>
               <p className="m-0 line-clamp-2 font-display text-lg font-semibold leading-snug">
-                {slot.kind === "recipe" ? `${slot.recipe?.icon ? `${slot.recipe.icon} ` : ""}${slot.recipe?.title ?? "A recipe"}` : MARKER_LABEL[slot.kind]}
+                {slot.kind === "recipe" && slot.recipe?.icon ? `${slot.recipe.icon} ` : ""}
+                {slotTitle(slot)}
               </p>
               {slot.kind === "recipe" && slot.recipe?.totalMinutes != null && (
                 <p className="m-0 text-sm text-muted">{slot.recipe.totalMinutes} min</p>
               )}
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                search.current?.focus();
-                search.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-              }}
-            >
-              Change
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              {typed && (
+                <Button variant="secondary" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+                  Edit
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  search.current?.focus();
+                  search.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+                }}
+              >
+                Change
+              </Button>
+            </div>
           </div>
           {slot.locked && (
             <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
@@ -118,11 +136,24 @@ export function DayStep({
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search dinners"
-          aria-label="Search dinners"
+          placeholder="Search dinners, or type a meal"
+          aria-label="Search dinners, or type a meal"
           className="min-h-11 w-full border-0 bg-transparent text-base text-text outline-none placeholder:text-muted"
         />
       </label>
+
+      {typed ? (
+        editing && (
+          <WithoutRecipeCard
+            query={q}
+            initial={{ freeText: typed.freeText, linkUrl: typed.linkUrl }}
+            submitLabel="Save"
+            onAdd={pickTyped}
+          />
+        )
+      ) : (
+        q.trim() !== "" && <WithoutRecipeCard query={q} initial={undefined} onAdd={pickTyped} />
+      )}
 
       {ideas.isPending ? (
         <StateMessage title="Finding ideas…" />

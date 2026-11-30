@@ -4,7 +4,7 @@ import { MEALS, type Meal } from "../../../../shared/schema";
 import { addDays, sundayOf, todayIn, type SlotRecipe } from "../../../../shared/planningApi";
 import { Modal } from "../../components/Modal";
 import { cx } from "../../lib/cx";
-import { dayName, MARKER_LABEL, MEAL_LABEL, shortDate } from "./format";
+import { dayName, MEAL_LABEL, shortDate, slotTitle } from "./format";
 import { useSlotMutation, useWeek } from "./queries";
 
 const chip = "pressable min-h-11 min-w-11 rounded-full px-3 text-sm font-bold";
@@ -104,7 +104,7 @@ export function AddToWeekSheet({
 
         <p className="m-0 text-sm text-muted" aria-live="polite">
           {current
-            ? `Replaces ${current.kind === "recipe" ? (current.recipe?.title ?? "a recipe") : MARKER_LABEL[current.kind].toLowerCase()}.`
+            ? `Replaces ${current.kind === "recipe" || current.kind === "custom" ? slotTitle(current) : slotTitle(current).toLowerCase()}.`
             : `${where[0]!.toUpperCase()}${where.slice(1)} is open.`}
         </p>
 
