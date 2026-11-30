@@ -1,0 +1,66 @@
+import { useState } from "react";
+
+import { Button, TextField } from "../../components/ui";
+import { splitTyped, toTyped, type TypedMeal } from "./typedMeal";
+
+// The "Without a recipe" card under the slot picker's search field. Each field
+// follows the search text until the person types in it; after that it's theirs.
+export function WithoutRecipeCard({
+  query,
+  initial,
+  onAdd,
+}: {
+  query: string;
+  initial: TypedMeal | undefined;
+  onAdd: (meal: TypedMeal) => void;
+}) {
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [typedLink, setTypedLink] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  const fromQuery = query ? splitTyped(query) : { name: initial?.freeText ?? "", link: initial?.linkUrl ?? "" };
+  const name = typedName ?? fromQuery.name;
+  const link = typedLink ?? fromQuery.link;
+
+  function add() {
+    const result = toTyped(name, link);
+    if (result.ok) {
+      setError("");
+      onAdd(result.value);
+    } else {
+      setError(result.error);
+    }
+  }
+
+  return (
+    <section aria-labelledby="without-recipe-heading" className="grid gap-3 rounded-sm bg-surface p-3">
+      <h3 id="without-recipe-heading" className="m-0 text-sm font-semibold">
+        Without a recipe
+      </h3>
+      <TextField
+        label="Name"
+        maxLength={120}
+        value={name}
+        onChange={(e) => {
+          setTypedName(e.target.value);
+          setError("");
+        }}
+      />
+      <TextField
+        label="Link"
+        type="url"
+        inputMode="url"
+        placeholder="https://"
+        value={link}
+        error={error || undefined}
+        onChange={(e) => {
+          setTypedLink(e.target.value);
+          setError("");
+        }}
+      />
+      <Button disabled={!name.trim() && !link.trim()} onClick={add}>
+        Add
+      </Button>
+    </section>
+  );
+}
