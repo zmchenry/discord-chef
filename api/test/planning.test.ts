@@ -141,3 +141,71 @@ it('never returns the calendar address', async () => {
   expect(saved).toEqual({ configured: true, host: 'calendar.example.com', fetchedAt: null, eventCount: null, error: null })
   expect(await json(devRequest('GET', '/api/settings/household'))).toEqual({ people: ['Zach', 'Liz'] })
 })
+
+const TYPED = `/api/weeks/${WEEK}/slots/2026-11-24/dinner`
+const typedMeal = { kind: 'custom', freeText: 'tacos', linkUrl: 'https://www.instagram.com/reel/abc/' }
+const postJson = (path: string, body?: unknown) =>
+  new Request(`https://chef.zmchenry.com/api/weeks/${WEEK}/${path}`, {
+    method: 'POST',
+    headers: { 'x-dev-user-id': 'zach@example.com', 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+
+it('sets, edits and clears a typed meal', async () => {
+  const set = await json<WeekView>(devRequest('PUT', TYPED, typedMeal))
+  expect(set.slots).toEqual([
+    expect.objectContaining({
+      kind: 'custom',
+      recipeId: null,
+      recipe: null,
+      freeText: 'tacos',
+      linkUrl: 'https://www.instagram.com/reel/abc/',
+      source: 'manual',
+    }),
+  ])
+  expect(set.summary.filled).toBe(1)
+
+  const edited = await json<WeekView>(devRequest('PUT', TYPED, { ...typedMeal, freeText: 'fish tacos' }))
+  expect(edited.slots[0]).toMatchObject({ freeText: 'fish tacos', source: 'manual' })
+
+  const cleared = await json<WeekView>(devRequest('DELETE', TYPED))
+  expect(cleared.slots).toEqual([])
+
+  expect((await call(env, devRequest('PUT', TYPED, { kind: 'custom' }))).status).toBe(400)
+})
+
+it('a recipe picked over a typed meal clears its text', async () => {
+  const tacos = await json<Recipe>(devRequest('POST', '/api/recipes', recipe('Tacos', ['dinner'], ['tortillas'])), 201)
+  await json<WeekView>(devRequest('PUT', TYPED, typedMeal))
+  const swapped = await json<WeekView>(devRequest('PUT', TYPED, { kind: 'recipe', recipeId: tacos.id }))
+  expect(swapped.slots[0]).toMatchObject({ kind: 'recipe', recipeId: tacos.id, freeText: null, linkUrl: null })
+})
+
+it('planning leaves a typed meal alone', async () => {
+  await json<Recipe>(devRequest('POST', '/api/recipes', recipe('Tacos', ['dinner'], ['tortillas'])), 201)
+  await json<Recipe>(devRequest('POST', '/api/recipes', recipe('Fajitas', ['dinner'], ['tortillas'])), 201)
+  await json<WeekView>(devRequest('PUT', TYPED, typedMeal))
+  const typedSlot = (v: WeekView) => v.slots.find((s) => s.date === '2026-11-24' && s.meal === 'dinner')
+
+  expect(typedSlot(await json<WeekView>(postJson('autofill')))).toMatchObject({ kind: 'custom', freeText: 'tacos' })
+
+  const { suggestions } = await json<{ suggestions: Suggestion[] }>(
+    devRequest('GET', `/api/weeks/${WEEK}/suggestions?date=2026-11-24&meal=dinner`),
+  )
+  expect(suggestions.length).toBeGreaterThan(0)
+
+  expect(typedSlot(await json<WeekView>(postJson('replan', { keep: 'mine' })))).toMatchObject({ kind: 'custom', freeText: 'tacos' })
+  expect(typedSlot(await json<WeekView>(postJson('replan', { keep: 'locked' })))).not.toMatchObject({ kind: 'custom' })
+})
+
+it('attaching a recipe after finishing reports the change', async () => {
+  const tacos = await json<Recipe>(devRequest('POST', '/api/recipes', recipe('Tacos', ['dinner'], ['tortillas'])), 201)
+  await json<WeekView>(devRequest('PUT', TYPED, typedMeal))
+  expect(await json<WeekView>(postJson('finish'))).toMatchObject({ status: 'planned', changedSinceFinish: false })
+
+  const retyped = await json<WeekView>(devRequest('PUT', TYPED, { ...typedMeal, freeText: 'fish tacos' }))
+  expect(retyped.changedSinceFinish).toBe(false)
+
+  const attached = await json<WeekView>(devRequest('PUT', TYPED, { kind: 'recipe', recipeId: tacos.id }))
+  expect(attached.changedSinceFinish).toBe(true)
+})

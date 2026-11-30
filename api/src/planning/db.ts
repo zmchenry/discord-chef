@@ -112,6 +112,8 @@ interface SlotRow {
   meal: Meal
   kind: SlotKind
   recipe_id: string | null
+  free_text: string | null
+  link_url: string | null
   source: SlotSource
   locked: number
   title: string | null
@@ -126,7 +128,7 @@ export const totalMinutes = (prep: number | null, cook: number | null): number |
 export async function listSlots(db: D1Database, weekId: string): Promise<WeekSlot[]> {
   const { results } = await db
     .prepare(
-      `SELECT ps.day, ps.meal, ps.kind, ps.recipe_id, ps.source, ps.locked,
+      `SELECT ps.day, ps.meal, ps.kind, ps.recipe_id, ps.free_text, ps.link_url, ps.source, ps.locked,
               r.title, r.icon, r.prep_minutes, r.cook_minutes
        FROM plan_slots ps LEFT JOIN recipes r ON r.id = ps.recipe_id
        WHERE ps.week_id = ?1 ORDER BY ps.day`,
@@ -142,6 +144,8 @@ export async function listSlots(db: D1Database, weekId: string): Promise<WeekSlo
       r.recipe_id && r.title !== null
         ? { id: r.recipe_id, title: r.title, icon: r.icon, totalMinutes: totalMinutes(r.prep_minutes, r.cook_minutes) }
         : null,
+    freeText: r.free_text,
+    linkUrl: r.link_url,
     source: r.source,
     locked: r.locked === 1,
   }))
@@ -151,19 +155,41 @@ export function upsertSlotStatement(
   db: D1Database,
   weekId: string,
   userId: string | null,
-  slot: { date: string; meal: Meal; kind: SlotKind; recipeId: string | null; source: SlotSource; locked: boolean },
+  slot: {
+    date: string
+    meal: Meal
+    kind: SlotKind
+    recipeId: string | null
+    freeText?: string | null
+    linkUrl?: string | null
+    source: SlotSource
+    locked: boolean
+  },
 ): D1PreparedStatement {
   const day = weekDates(weekId).indexOf(slot.date)
   if (day < 0) throw new Error(`${slot.date} is not in week ${weekId}`)
   return db
     .prepare(
-      `INSERT INTO plan_slots (week_id, day, meal, kind, recipe_id, source, locked, updated_by, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+      `INSERT INTO plan_slots (week_id, day, meal, kind, recipe_id, free_text, link_url, source, locked, updated_by, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
        ON CONFLICT(week_id, day, meal) DO UPDATE SET
-         kind = excluded.kind, recipe_id = excluded.recipe_id, source = excluded.source,
+         kind = excluded.kind, recipe_id = excluded.recipe_id, free_text = excluded.free_text,
+         link_url = excluded.link_url, source = excluded.source,
          locked = excluded.locked, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
     )
-    .bind(weekId, day, slot.meal, slot.kind, slot.recipeId, slot.source, slot.locked ? 1 : 0, userId, Date.now())
+    .bind(
+      weekId,
+      day,
+      slot.meal,
+      slot.kind,
+      slot.recipeId,
+      slot.freeText ?? null,
+      slot.linkUrl ?? null,
+      slot.source,
+      slot.locked ? 1 : 0,
+      userId,
+      Date.now(),
+    )
 }
 
 // Replan clears slots so auto-fill can start over. 'mine' clears only

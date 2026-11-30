@@ -152,12 +152,19 @@ planning.put('/weeks/:start/slots/:date/:meal', validJson(slotSetInputSchema), a
   await ensureWeek(c.env.DB, weekId)
   const existing = (await listSlots(c.env.DB, weekId)).find((s) => s.date === date && s.meal === meal.data)
   // Toggling the lock on an unchanged slot keeps who picked it (auto stays auto).
-  const unchanged = existing && existing.kind === input.kind && existing.recipeId === input.recipeId
+  const unchanged =
+    existing &&
+    existing.kind === input.kind &&
+    existing.recipeId === input.recipeId &&
+    existing.freeText === input.freeText &&
+    existing.linkUrl === input.linkUrl
   await upsertSlotStatement(c.env.DB, weekId, c.var.session!.userId, {
     date,
     meal: meal.data,
     kind: input.kind,
     recipeId: input.recipeId,
+    freeText: input.freeText,
+    linkUrl: input.linkUrl,
     source: unchanged ? existing.source : input.source,
     locked: input.locked ?? existing?.locked ?? false,
   }).run()
