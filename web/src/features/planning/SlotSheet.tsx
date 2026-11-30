@@ -78,7 +78,7 @@ export function SlotSheet({
           <h2 id={titleId} className="m-0 text-2xl">
             {MEAL_LABEL[meal]}
           </h2>
-          {slot && (
+          {slot && !typed && (
             <p className="m-0 line-clamp-2 text-sm text-muted">
               Now: {slotTitle(slot)}
             </p>

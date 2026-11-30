@@ -16,34 +16,93 @@ function WithSearch() {
   );
 }
 
+const expand = (name = "With a link") => userEvent.click(screen.getByRole("button", { name }));
+const init = { freeText: "Tacos", linkUrl: null };
+
 describe("WithoutRecipeCard", () => {
-  it("fills Name from a typed query and enables Add", () => {
+  it("starts as one row", () => {
     renderAt(<WithoutRecipeCard query="tacos" initial={undefined} onAdd={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Add “tacos” without a recipe" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "With a link" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
+  it("one tap adds a name", async () => {
+    const onAdd = vi.fn();
+    renderAt(<WithoutRecipeCard query="tacos" initial={undefined} onAdd={onAdd} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add “tacos” without a recipe" }));
+    expect(onAdd).toHaveBeenCalledWith({ freeText: "tacos", linkUrl: null });
+  });
+
+  it("one tap adds a pasted link", async () => {
+    const onAdd = vi.fn();
+    const url = "https://www.instagram.com/reel/abc/";
+    renderAt(<WithoutRecipeCard query={url} initial={undefined} onAdd={onAdd} />);
+    expect(screen.getByRole("button", { name: "With a name" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add this link without a recipe" }));
+    expect(onAdd).toHaveBeenCalledWith({ freeText: null, linkUrl: url });
+  });
+
+  it("With a link opens the form on the Link field", async () => {
+    renderAt(<WithoutRecipeCard query="tacos" initial={undefined} onAdd={vi.fn()} />);
+    await expand();
+    expect(screen.getByLabelText("Name")).toHaveValue("tacos");
+    expect(screen.getByLabelText("Link")).toHaveFocus();
+  });
+
+  it("With a name opens the form on the Name field", async () => {
+    renderAt(<WithoutRecipeCard query="https://a.example/r" initial={undefined} onAdd={vi.fn()} />);
+    await expand("With a name");
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+  });
+
+  it("a name that is too long opens the form with the error", async () => {
+    const onAdd = vi.fn();
+    renderAt(<WithoutRecipeCard query={"x".repeat(121)} initial={undefined} onAdd={onAdd} />);
+    await userEvent.click(screen.getByRole("button", { name: /^Add “x+” without a recipe$/ }));
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.getByText("Keep the name to 120 characters or fewer")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toBeVisible();
+  });
+
+  it("editing starts open", () => {
+    renderAt(<WithoutRecipeCard query="" initial={init} onAdd={vi.fn()} />);
+    expect(screen.getByLabelText("Name")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "With a link" })).not.toBeInTheDocument();
+  });
+
+  it("fills Name from a typed query and enables Add", async () => {
+    renderAt(<WithoutRecipeCard query="tacos" initial={undefined} onAdd={vi.fn()} />);
+    await expand();
     expect(screen.getByRole("heading", { name: "Without a recipe" })).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("tacos");
     expect(screen.getByLabelText("Link")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
   });
 
-  it("fills Link from a pasted link and leaves Name empty", () => {
+  it("fills Link from a pasted link and leaves Name empty", async () => {
     renderAt(<WithoutRecipeCard query="https://www.instagram.com/reel/abc/" initial={undefined} onAdd={vi.fn()} />);
+    await expand("With a name");
     expect(screen.getByLabelText("Link")).toHaveValue("https://www.instagram.com/reel/abc/");
     expect(screen.getByLabelText("Name")).toHaveValue("");
   });
 
-  it("disables Add with nothing typed", () => {
+  it("disables Add with nothing typed", async () => {
     renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={vi.fn()} />);
+    await expand();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
   });
 
-  it("limits Name to 120 characters", () => {
+  it("limits Name to 120 characters", async () => {
     renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={vi.fn()} />);
+    await expand();
     expect(screen.getByLabelText("Name")).toHaveAttribute("maxlength", "120");
   });
 
   it("calls onAdd with the typed meal", async () => {
     const onAdd = vi.fn();
     renderAt(<WithoutRecipeCard query="tacos" initial={undefined} onAdd={onAdd} />);
+    await expand();
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(onAdd).toHaveBeenCalledWith({ freeText: "tacos", linkUrl: null });
   });
@@ -51,6 +110,7 @@ describe("WithoutRecipeCard", () => {
   it("shows the error for a bad link and does not call onAdd", async () => {
     const onAdd = vi.fn();
     renderAt(<WithoutRecipeCard query="tacos" initial={undefined} onAdd={onAdd} />);
+    await expand();
     await userEvent.type(screen.getByLabelText("Link"), "not a link");
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(screen.getByText("Enter a full link starting with https://")).toBeInTheDocument();
@@ -68,6 +128,7 @@ describe("WithoutRecipeCard", () => {
   it("pressing Enter in Name adds the meal", async () => {
     const onAdd = vi.fn();
     renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={onAdd} />);
+    await expand();
     await userEvent.type(screen.getByLabelText("Name"), "tacos{Enter}");
     expect(onAdd).toHaveBeenCalledWith({ freeText: "tacos", linkUrl: null });
   });
@@ -75,6 +136,7 @@ describe("WithoutRecipeCard", () => {
   it("a link without a scheme is saved with https", async () => {
     const onAdd = vi.fn();
     renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={onAdd} />);
+    await expand();
     const link = screen.getByLabelText("Link");
     expect(link).toHaveAttribute("type", "text");
     await userEvent.type(link, "instagram.com/reel/abc");
@@ -85,6 +147,7 @@ describe("WithoutRecipeCard", () => {
   it("Enter with both fields empty does nothing", async () => {
     const onAdd = vi.fn();
     renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={onAdd} />);
+    await expand();
     await userEvent.type(screen.getByLabelText("Name"), "{Enter}");
     expect(onAdd).not.toHaveBeenCalled();
     expect(screen.queryByText("Enter a full link starting with https://")).not.toBeInTheDocument();
@@ -103,6 +166,7 @@ describe("WithoutRecipeCard", () => {
   it("follows query until the person types in that field", async () => {
     renderAt(<WithSearch />);
     await userEvent.type(screen.getByLabelText("Search"), "tacos");
+    await expand();
     expect(screen.getByLabelText("Name")).toHaveValue("tacos");
     await userEvent.type(screen.getByLabelText("Name"), "!");
     await userEvent.type(screen.getByLabelText("Search"), " al pastor");

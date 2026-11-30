@@ -61,7 +61,7 @@ describe("SlotSheet", () => {
     expect(screen.queryByRole("form", { name: "Without a recipe" })).not.toBeInTheDocument();
     await userEvent.type(search, "tacos");
     await settled();
-    await userEvent.click(within(card()).getByRole("button", { name: "Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add “tacos” without a recipe" }));
     expect(onApply).toHaveBeenCalledWith([
       { date: day.date, meal: "dinner", set: { kind: "custom", recipeId: null, freeText: "tacos", linkUrl: null } },
     ]);
@@ -85,11 +85,22 @@ describe("SlotSheet", () => {
     ]);
   });
 
+  it("a typed slot does not say Now", async () => {
+    open(typed);
+    await settled();
+    expect(screen.queryByText(/Now:/)).not.toBeInTheDocument();
+  });
+
+  it("a recipe slot says Now", async () => {
+    open({ ...typed, kind: "leftovers", freeText: null, linkUrl: null });
+    await settled();
+    expect(screen.getByText(/Now:/)).toBeInTheDocument();
+  });
+
   it("opens a typed slot on its name", async () => {
     open(typed);
     await settled();
     expect(screen.getByRole("searchbox")).toHaveValue("tacos");
-    expect(screen.getByText("Now: tacos")).toBeInTheDocument();
     expect(screen.getByText("instagram.com/reel/Cx123/")).toBeInTheDocument();
     const openLink = screen.getByRole("link", { name: "Open link" });
     expect(openLink).toHaveAttribute("href", link);

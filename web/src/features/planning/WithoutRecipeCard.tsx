@@ -1,10 +1,12 @@
 import { useState } from "react";
 
 import { Button, TextField } from "../../components/ui";
-import { splitTyped, toTyped, type TypedMeal } from "./typedMeal";
+import { LINK_ERROR, splitTyped, toTyped, type TypedMeal } from "./typedMeal";
 
-// The "Without a recipe" card under the slot picker's search field. Each field
-// follows the search text until the person types in it; after that it's theirs.
+// The "Without a recipe" card under the slot picker's search field. It starts as
+// one row: a button that adds the search text as it is, and a smaller one that
+// opens the form. In the form each field follows the search text until the
+// person types in it; after that it's theirs. Editing (initial) opens the form.
 export function WithoutRecipeCard({
   query,
   initial,
@@ -19,6 +21,8 @@ export function WithoutRecipeCard({
   const [typedName, setTypedName] = useState<string | null>(null);
   const [typedLink, setTypedLink] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [expanded, setExpanded] = useState(!!initial);
+  const [focus, setFocus] = useState<"name" | "link" | null>(null);
 
   const fromQuery = initial
     ? { name: initial.freeText ?? "", link: initial.linkUrl ?? "" }
@@ -33,7 +37,39 @@ export function WithoutRecipeCard({
       onAdd(result.value);
     } else {
       setError(result.error);
+      setExpanded(true);
     }
+  }
+
+  const isLink = !!fromQuery.link;
+  const nameError = error && error !== LINK_ERROR ? error : undefined;
+  const linkError = error === LINK_ERROR ? error : undefined;
+
+  if (!expanded) {
+    return (
+      <div className="flex gap-2">
+        <Button
+          variant="secondary"
+          className="min-w-0 flex-1 justify-start"
+          disabled={!query.trim()}
+          onClick={add}
+        >
+          <span className="truncate">
+            {isLink ? "Add this link without a recipe" : `Add \u201c${fromQuery.name.trim()}\u201d without a recipe`}
+          </span>
+        </Button>
+        <Button
+          variant="ghost"
+          className="shrink-0"
+          onClick={() => {
+            setFocus(isLink ? "name" : "link");
+            setExpanded(true);
+          }}
+        >
+          {isLink ? "With a name" : "With a link"}
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -52,6 +88,8 @@ export function WithoutRecipeCard({
       <TextField
         label="Name"
         maxLength={120}
+        autoFocus={focus === "name"}
+        error={nameError}
         value={name}
         onChange={(e) => {
           setTypedName(e.target.value);
@@ -66,7 +104,8 @@ export function WithoutRecipeCard({
         autoCorrect="off"
         placeholder="https://"
         value={link}
-        error={error || undefined}
+        autoFocus={focus === "link"}
+        error={linkError}
         onChange={(e) => {
           setTypedLink(e.target.value);
           setError("");

@@ -80,12 +80,19 @@ test("plans a meal without a recipe", async ({ page }) => {
 
   await thursday.getByRole("button", { name: "Add breakfast" }).click();
   await page.getByPlaceholder("Search recipes, or type a meal").fill("pizza night");
-  const card = page.getByRole("form", { name: "Without a recipe" });
-  await card.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add “pizza night” without a recipe" }).click();
   await expect(thursday).toContainText("pizza night");
 
   await thursday.getByRole("button", { name: /^Dinner: tacos/ }).click();
   await expect(page.getByRole("link", { name: "Open link" })).toBeVisible();
+  expect(await smallTargets(page)).toEqual([]);
+
+  await page.keyboard.press("Escape");
+  await thursday.getByRole("button", { name: "Add lunch" }).click();
+  await page.getByPlaceholder("Search recipes, or type a meal").fill("soup");
+  expect(await smallTargets(page)).toEqual([]);
+  await page.getByRole("button", { name: "With a link" }).click();
+  await expect(page.getByRole("form", { name: "Without a recipe" })).toBeVisible();
   expect(await smallTargets(page)).toEqual([]);
 });
 

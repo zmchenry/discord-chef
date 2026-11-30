@@ -5,6 +5,8 @@ export type TypedMeal = { freeText: string | null; linkUrl: string | null };
 
 export const LINK_ERROR = "Enter a full link starting with https://";
 
+export const NAME_ERROR = "Keep the name to 120 characters or fewer";
+
 const HTTP = /^https?:\/\//i;
 
 export function splitTyped(query: string): { name: string; link: string } {
@@ -18,6 +20,7 @@ export function toTyped(
   const freeText = name.trim();
   let linkUrl = link.trim();
   if (!freeText && !linkUrl) return { ok: false, error: "" };
+  if (freeText.length > 120) return { ok: false, error: NAME_ERROR };
   if (linkUrl && !HTTP.test(linkUrl) && !/\s/.test(linkUrl) && linkUrl.includes(".") && !linkUrl.includes("://")) {
     linkUrl = `https://${linkUrl}`;
   }

@@ -52,4 +52,9 @@ describe("toTyped", () => {
   it("rejects both fields empty without an error message", () => {
     expect(toTyped("  ", "")).toEqual({ ok: false, error: "" });
   });
+
+  it("rejects a name over 120 characters", () => {
+    expect(toTyped("x".repeat(121), "")).toEqual({ ok: false, error: "Keep the name to 120 characters or fewer" });
+    expect(toTyped("x".repeat(120), "").ok).toBe(true);
+  });
 });
