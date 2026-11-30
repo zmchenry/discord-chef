@@ -89,7 +89,29 @@ test("plans a meal without a recipe", async ({ page }) => {
   expect(suffixBox.x + suffixBox.width).toBeLessThanOrEqual(buttonBox.x + buttonBox.width);
   const nameCut = await oneTap.getByText("pizza night").evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(nameCut).toBe(false);
-  await oneTap.click();
+  const search = page.getByPlaceholder("Search recipes, or type a meal");
+  const noOverflow = () =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      const sheet = [...document.querySelectorAll("div")].find((d) => d.scrollHeight > d.clientHeight && getComputedStyle(d).overflowY === "auto");
+      return root.scrollWidth <= root.clientWidth && (!sheet || sheet.scrollWidth <= sheet.clientWidth);
+    });
+  await search.fill("grandma's sunday pot roast with all the trimmings");
+  const longTap = page.getByRole("button", { name: /^Add “grandma's .* without a recipe$/ });
+  const longBox = (await longTap.boundingBox())!;
+  const longSuffix = (await longTap.getByText("no recipe").boundingBox())!;
+  const viewportWidth = page.viewportSize()!.width;
+  expect(await noOverflow()).toBe(true);
+  expect(longBox.x + longBox.width).toBeLessThanOrEqual(viewportWidth);
+  expect(longSuffix.x + longSuffix.width).toBeLessThanOrEqual(longBox.x + longBox.width);
+  const withLink = (await page.getByRole("button", { name: "With a link" }).boundingBox())!;
+  expect(withLink.x + withLink.width).toBeLessThanOrEqual(viewportWidth);
+  expect(await longTap.getByText(/^grandma's/).evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await page.getByRole("button", { name: "With a link" }).click();
+  expect(await noOverflow()).toBe(true);
+  await page.getByLabel("Name").fill("pizza night");
+  await page.getByLabel("Link").fill("");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(thursday).toContainText("pizza night");
 
   await thursday.getByRole("button", { name: /^Dinner: tacos/ }).click();

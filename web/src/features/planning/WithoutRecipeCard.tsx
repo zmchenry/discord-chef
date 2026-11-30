@@ -47,7 +47,7 @@ export function WithoutRecipeCard({
 
   if (!expanded) {
     return (
-      <div className="flex gap-2">
+      <div className="flex min-w-0 gap-2">
         <Button
           variant="secondary"
           className="min-w-0 flex-1 justify-start"
@@ -88,7 +88,7 @@ export function WithoutRecipeCard({
     <form
       noValidate
       aria-labelledby="without-recipe-heading"
-      className="grid gap-3 rounded-sm bg-surface p-3"
+      className="grid min-w-0 gap-3 rounded-sm bg-surface p-3"
       onSubmit={(e) => {
         e.preventDefault();
         add();
