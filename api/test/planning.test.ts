@@ -174,6 +174,11 @@ it('sets, edits and clears a typed meal', async () => {
   expect((await call(env, devRequest('PUT', TYPED, { kind: 'custom' }))).status).toBe(400)
 })
 
+it('a typed meal is always manual', async () => {
+  const set = await json<WeekView>(devRequest('PUT', TYPED, { kind: 'custom', freeText: 'tacos', source: 'suggested' }))
+  expect(set.slots[0]).toMatchObject({ kind: 'custom', freeText: 'tacos', source: 'manual' })
+})
+
 it('a recipe picked over a typed meal clears its text', async () => {
   const tacos = await json<Recipe>(devRequest('POST', '/api/recipes', recipe('Tacos', ['dinner'], ['tortillas'])), 201)
   await json<WeekView>(devRequest('PUT', TYPED, typedMeal))

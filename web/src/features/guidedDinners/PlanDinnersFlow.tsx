@@ -109,6 +109,7 @@ export function PlanDinnersFlow({ weekId, onClose }: { weekId: string; onClose: 
           days={week.days}
           meal={editing.meal}
           slot={week.slots.find((s) => s.date === editing.date && s.meal === editing.meal)}
+          makeRecipe={false}
           onApply={(changes) => slotMutation.mutate(changes)}
           onClose={() => setEditing(null)}
         />

@@ -1,5 +1,6 @@
 import { Ban, Check, Copy, Repeat, Search, Trash2, Utensils, X, type LucideIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import type { Meal, SlotKind } from "../../../../shared/schema";
 import type { WeekDay, WeekSlot } from "../../../../shared/planningApi";
@@ -11,7 +12,7 @@ import { cx } from "../../lib/cx";
 import { PortionSection } from "../nutrition/PortionSection";
 import { dayName, MEAL_LABEL, shortDate, slotTitle } from "./format";
 import { slotToSet, useSuggestions, type SlotChange } from "./queries";
-import { suggestionQuery, type TypedMeal } from "./typedMeal";
+import { suggestionQuery, type RecipeForSlot, type TypedMeal } from "./typedMeal";
 import { TypedMealSection } from "./TypedMealSection";
 import { WithoutRecipeCard } from "./WithoutRecipeCard";
 
@@ -25,13 +26,15 @@ const QUICK: Array<{ kind: Exclude<SlotKind, "recipe">; label: string; icon: Luc
 // card once something is typed, then ranked suggestions with their reasons. A
 // typed meal opens on its name, with its link and Edit at the top. Copy to
 // other days and Clear sit behind the header's more-actions button. Only a
-// card's Add button is tappable.
+// card's Add button is tappable. `makeRecipe={false}` hides "Make this a
+// recipe" where leaving the page would drop the person out of a flow.
 export function SlotSheet({
   weekId,
   day,
   days,
   meal,
   slot,
+  makeRecipe = true,
   onApply,
   onClose,
 }: {
@@ -40,9 +43,11 @@ export function SlotSheet({
   days: WeekDay[];
   meal: Meal;
   slot: WeekSlot | undefined;
+  makeRecipe?: boolean;
   onApply: (changes: SlotChange[]) => void;
   onClose: () => void;
 }) {
+  const navigate = useNavigate();
   const typed = slot?.kind === "custom" ? slot : undefined;
   const [q, setQ] = useState(typed?.freeText ?? "");
   const query = suggestionQuery(useDeferredValue(q));
@@ -58,6 +63,11 @@ export function SlotSheet({
   };
 
   const addTyped = (m: TypedMeal) => pick({ kind: "custom", recipeId: null, ...m });
+
+  const makeIntoRecipe = (s: WeekSlot) => {
+    const forSlot: RecipeForSlot = { weekId, date: s.date, meal: s.meal, freeText: s.freeText, linkUrl: s.linkUrl };
+    navigate("/recipes/new", { state: { forSlot } });
+  };
 
   const copy = () => {
     if (!slot) return;
@@ -106,7 +116,12 @@ export function SlotSheet({
       <div className="grid gap-3 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3">
         {typed && (
           <>
-            <TypedMealSection slot={typed} weekId={weekId} editing={editing} onEdit={() => setEditing(!editing)} />
+            <TypedMealSection
+              slot={typed}
+              editing={editing}
+              onEdit={() => setEditing(!editing)}
+              onMakeRecipe={makeRecipe ? () => makeIntoRecipe(typed) : undefined}
+            />
             {editing && (
               <WithoutRecipeCard
                 query={q}

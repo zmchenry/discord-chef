@@ -13,8 +13,8 @@ export const STATUS: Record<MealStatus, { label: string; icon: LucideIcon }> = {
 export function entryTitle(e: HistoryEntryWire): string {
   if (e.status === "swapped") return e.recipe?.title ?? e.freeText ?? "Something else";
   if (e.plannedKind === "leftovers") return "Leftovers";
-  if (e.status === "ate_out" && !e.recipe) return "Ate out";
-  if (e.status === "skipped" && !e.recipe) return "Skipped";
+  if (e.status === "ate_out" && !e.recipe && !e.plannedText) return "Ate out";
+  if (e.status === "skipped" && !e.recipe && !e.plannedText) return "Skipped";
   return e.recipe?.title ?? e.plannedText ?? "A meal";
 }
 

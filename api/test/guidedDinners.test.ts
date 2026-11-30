@@ -62,3 +62,26 @@ it('fills breakfasts from the rotation and lunches from leftovers or staples', a
   expect(again.filled).toBe(14)
   expect(at(again, W1, 'breakfast')).toBe('Overnight Oats')
 })
+
+it('never fills over a typed breakfast or lunch', async () => {
+  await create('Overnight Oats', ['breakfast'])
+  await create('Turkey Sandwich', ['lunch'])
+  const W = '2026-11-22'
+  await json(devRequest('PUT', `/api/weeks/${W}/slots/2026-11-24/breakfast`, { kind: 'custom', freeText: 'bagels' }))
+  await json(devRequest('PUT', `/api/weeks/${W}/slots/2026-11-24/lunch`, { kind: 'custom', linkUrl: 'https://a.example/salad' }))
+  const typedOn24 = (r: FillBreakfastLunchResponse) =>
+    r.week.slots
+      .filter((s) => s.date === '2026-11-24' && s.meal !== 'dinner')
+      .map(({ meal, kind, freeText, linkUrl }) => ({ meal, kind, freeText, linkUrl }))
+  const expected = [
+    { meal: 'breakfast', kind: 'custom', freeText: 'bagels', linkUrl: null },
+    { meal: 'lunch', kind: 'custom', freeText: null, linkUrl: 'https://a.example/salad' },
+  ]
+
+  const filled = await json<FillBreakfastLunchResponse>(devRequest('POST', `/api/weeks/${W}/fill-breakfast-lunch`, {}))
+  expect(filled.filled).toBe(12)
+  expect(typedOn24(filled)).toEqual(expected)
+
+  const refilled = await json<FillBreakfastLunchResponse>(devRequest('POST', `/api/weeks/${W}/fill-breakfast-lunch`, { refill: true }))
+  expect(typedOn24(refilled)).toEqual(expected)
+})

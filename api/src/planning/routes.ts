@@ -165,7 +165,7 @@ planning.put('/weeks/:start/slots/:date/:meal', validJson(slotSetInputSchema), a
     recipeId: input.recipeId,
     freeText: input.freeText,
     linkUrl: input.linkUrl,
-    source: unchanged ? existing.source : input.source,
+    source: unchanged ? existing.source : input.kind === 'custom' ? 'manual' : input.source,
     locked: input.locked ?? existing?.locked ?? false,
   }).run()
   return c.json(await weekView(c.env, weekId))

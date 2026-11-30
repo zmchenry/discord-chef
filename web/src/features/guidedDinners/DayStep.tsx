@@ -53,8 +53,9 @@ export function DayStep({
       { id: s.recipeId, title: s.title, icon: s.icon, totalMinutes: s.totalMinutes },
     );
 
-  const pickTyped = (m: TypedMeal) => {
-    onPick({ kind: "custom", recipeId: null, ...m, locked: false });
+  // Editing the typed dinner keeps its lock; adding one over another pick unlocks.
+  const pickTyped = (m: TypedMeal, locked = false) => {
+    onPick({ kind: "custom", recipeId: null, ...m, locked });
     setEditing(false);
   };
 
@@ -148,7 +149,7 @@ export function DayStep({
             query={q}
             initial={{ freeText: typed.freeText, linkUrl: typed.linkUrl }}
             submitLabel="Save"
-            onAdd={pickTyped}
+            onAdd={(m) => pickTyped(m, typed.locked)}
           />
         )
       ) : (

@@ -105,7 +105,7 @@ export function SlotCard({
               </button>,
             )}
             <div className="flex items-center justify-between gap-2 pl-1">
-              {item.marker === "skip" || item.marker === "eat_out" ? (
+              {item.marker === "skip" || item.marker === "eat_out" || item.marker === "custom" ? (
                 <span className="text-sm text-muted">{item.marker === "skip" ? "Nothing eaten" : "Unknown: not counted"}</span>
               ) : (
                 <span className="flex items-center gap-1">

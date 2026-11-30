@@ -147,6 +147,30 @@ describe("SlotSheet", () => {
     expect(await screen.findByText("other page")).toBeInTheDocument();
   });
 
+  it("offers no Make this a recipe when makeRecipe is false", async () => {
+    renderAt(
+      <SlotSheet
+        weekId={weekId}
+        day={day}
+        days={days}
+        meal="dinner"
+        slot={typed}
+        makeRecipe={false}
+        onApply={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await settled();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make this a recipe" })).not.toBeInTheDocument();
+  });
+
+  it("offers Make this a recipe by default", async () => {
+    open(typed);
+    await settled();
+    expect(screen.getByRole("button", { name: "Make this a recipe" })).toBeInTheDocument();
+  });
+
   it("saving an edit keeps the link", async () => {
     const { onApply } = open(typed);
     await settled();
