@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { splitTyped, toTyped } from "./typedMeal";
+import { recipeForSlotFrom, splitTyped, toTyped } from "./typedMeal";
 
 const LINK_ERROR = "Enter a full link starting with https://";
 
@@ -56,5 +56,19 @@ describe("toTyped", () => {
   it("rejects a name over 120 characters", () => {
     expect(toTyped("x".repeat(121), "")).toEqual({ ok: false, error: "Keep the name to 120 characters or fewer" });
     expect(toTyped("x".repeat(120), "").ok).toBe(true);
+  });
+});
+
+describe("recipeForSlotFrom", () => {
+  const forSlot = { weekId: "2026-11-22", date: "2026-11-24", meal: "dinner", freeText: "tacos", linkUrl: null };
+
+  it("reads forSlot from router state", () => {
+    expect(recipeForSlotFrom({ forSlot })).toEqual(forSlot);
+  });
+
+  it("ignores state without a whole forSlot", () => {
+    expect(recipeForSlotFrom(null)).toBeUndefined();
+    expect(recipeForSlotFrom({ imported: {} })).toBeUndefined();
+    expect(recipeForSlotFrom({ forSlot: { ...forSlot, meal: "brunch" } })).toBeUndefined();
   });
 });

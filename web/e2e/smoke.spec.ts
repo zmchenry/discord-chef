@@ -96,6 +96,21 @@ test("plans a meal without a recipe", async ({ page }) => {
   expect(await smallTargets(page)).toEqual([]);
 });
 
+test("turns a typed meal into a recipe", async ({ page }) => {
+  await page.goto("/week");
+  const thursday = page.getByRole("heading", { level: 2, name: /^Thu/ }).locator("xpath=../..");
+  await thursday.getByRole("button", { name: /^Dinner: tacos/ }).click();
+  await page.getByRole("button", { name: "Make this a recipe" }).click();
+
+  await expect(page).toHaveURL("/recipes/new");
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("tacos");
+  await page.getByRole("button", { name: "Save recipe" }).click();
+
+  await expect(page).toHaveURL(/\/week\?week=[\d-]+$/);
+  await expect(thursday).toContainText("Tacos");
+  await expect(thursday).not.toContainText("No recipe yet");
+});
+
 test("form inputs use at least 16px text and have labels", async ({ page }) => {
   await page.goto("/recipes/new");
   const fields = page.locator("input, textarea");

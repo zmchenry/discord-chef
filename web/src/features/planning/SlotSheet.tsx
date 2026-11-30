@@ -106,7 +106,7 @@ export function SlotSheet({
       <div className="grid gap-3 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3">
         {typed && (
           <>
-            <TypedMealSection slot={typed} editing={editing} onEdit={() => setEditing(!editing)} />
+            <TypedMealSection slot={typed} weekId={weekId} editing={editing} onEdit={() => setEditing(!editing)} />
             {editing && (
               <WithoutRecipeCard
                 query={q}

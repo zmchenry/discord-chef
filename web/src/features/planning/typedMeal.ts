@@ -1,7 +1,36 @@
 // Pure helpers for a typed meal: a planned meal with no recipe, which is a
 // name, a link, or both.
 
+import { z } from "zod";
+
+import { mealSchema, type Meal } from "../../../../shared/schema";
+
 export type TypedMeal = { freeText: string | null; linkUrl: string | null };
+
+// What "Make this a recipe" hands the new-recipe form in router state: the
+// slot to fill once the recipe is saved, and the typed meal it should still hold.
+export interface RecipeForSlot {
+  weekId: string;
+  date: string;
+  meal: Meal;
+  freeText: string | null;
+  linkUrl: string | null;
+}
+
+const forSlotStateSchema = z.object({
+  forSlot: z.object({
+    weekId: z.string(),
+    date: z.string(),
+    meal: mealSchema,
+    freeText: z.string().nullable(),
+    linkUrl: z.string().nullable(),
+  }),
+});
+
+export function recipeForSlotFrom(state: unknown): RecipeForSlot | undefined {
+  const parsed = forSlotStateSchema.safeParse(state);
+  return parsed.success ? parsed.data.forSlot : undefined;
+}
 
 export const LINK_ERROR = "Enter a full link starting with https://";
 

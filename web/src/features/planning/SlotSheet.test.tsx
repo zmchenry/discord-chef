@@ -124,6 +124,16 @@ describe("SlotSheet", () => {
     expect(within(card()).getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
 
+  it("makes a typed slot into a recipe", async () => {
+    renderAt(
+      <SlotSheet weekId={weekId} day={day} days={days} meal="dinner" slot={typed} onApply={vi.fn()} onClose={vi.fn()} />,
+      { path: "/week", route: "/week" },
+    );
+    await settled();
+    await userEvent.click(screen.getByRole("button", { name: "Make this a recipe" }));
+    expect(await screen.findByText("other page")).toBeInTheDocument();
+  });
+
   it("saving an edit keeps the link", async () => {
     const { onApply } = open(typed);
     await settled();

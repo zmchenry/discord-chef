@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SlotKind, Meal } from "../../../../shared/schema";
 import type { SlotRecipe, WeekSlot, WeekView } from "../../../../shared/planningApi";
 import { planningApi } from "./api";
+import type { RecipeForSlot } from "./typedMeal";
 
 export const planningKeys = {
   week: (id: string) => ["week", id] as const,
@@ -109,6 +110,23 @@ export function useSlotMutation(weekId: string) {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: planningKeys.recommendations(weekId) });
       void qc.invalidateQueries({ queryKey: ["week", weekId, "suggestions"] });
+    },
+  });
+}
+
+// Puts a recipe in the slot a typed meal came from, if that slot still holds
+// the typed meal. Resolves to whether it did.
+export function useFillSlot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ forSlot, recipeId }: { forSlot: RecipeForSlot; recipeId: string }) => {
+      const { weekId, date, meal } = forSlot;
+      const week = await planningApi.week(weekId);
+      const slot = week.slots.find((s) => s.date === date && s.meal === meal);
+      if (slot?.kind !== "custom" || slot.freeText !== forSlot.freeText || slot.linkUrl !== forSlot.linkUrl) return false;
+      await planningApi.setSlot(weekId, date, meal, { kind: "recipe", recipeId, locked: slot.locked });
+      void qc.invalidateQueries({ queryKey: planningKeys.week(weekId) });
+      return true;
     },
   });
 }

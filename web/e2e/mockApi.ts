@@ -44,6 +44,26 @@ const summary: RecipeSummary = {
   ingredientCount: recipe.ingredients.length,
 };
 
+// What saving the typed "tacos" as a recipe creates (the server Title-Cases it).
+const tacos: Recipe = {
+  ...recipe,
+  id: "3b2e8f4a-6c1d-4f7e-9a5b-8d0c2e4f6a1b",
+  title: "Tacos",
+  description: null,
+  sourceUrl: "https://www.instagram.com/reel/abc/",
+  icon: null,
+  servings: null,
+  prepMinutes: null,
+  cookMinutes: null,
+  instructions: [],
+  tags: [],
+  ingredients: [],
+};
+
+const slotRecipes = new Map(
+  [recipe, tacos].map((r) => [r.id, { id: r.id, title: r.title, icon: r.icon, totalMinutes: null }]),
+);
+
 // A week with one locked dinner, one auto-picked lunch, a typed dinner and a calendar chip.
 function weekView(start: string): WeekView {
   const day = (i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
@@ -80,6 +100,8 @@ export async function mockApi(page: Page) {
     switch (true) {
       case url.pathname === "/api/me":
         return json({ email: "dev@example.com", displayName: null });
+      case url.pathname === "/api/recipes" && route.request().method() === "POST":
+        return json(tacos, 201);
       case url.pathname === "/api/recipes":
         return json({ recipes: [summary] });
       case url.pathname === `/api/recipes/${recipe.id}`:
@@ -96,7 +118,7 @@ export async function mockApi(page: Page) {
           meal: meal as WeekView["slots"][number]["meal"],
           kind: body.kind,
           recipeId: body.recipeId,
-          recipe: null,
+          recipe: (body.kind === "recipe" && slotRecipes.get(body.recipeId)) || null,
           freeText: body.freeText ?? null,
           linkUrl: body.linkUrl ?? null,
           source: "manual" as const,
