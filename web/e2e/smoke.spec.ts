@@ -80,7 +80,16 @@ test("plans a meal without a recipe", async ({ page }) => {
 
   await thursday.getByRole("button", { name: "Add breakfast" }).click();
   await page.getByPlaceholder("Search recipes, or type a meal").fill("pizza night");
-  await page.getByRole("button", { name: "Add “pizza night” without a recipe" }).click();
+  const oneTap = page.getByRole("button", { name: "Add “pizza night” without a recipe" });
+  const suffix = oneTap.getByText("no recipe");
+  await expect(suffix).toBeVisible();
+  const buttonBox = (await oneTap.boundingBox())!;
+  const suffixBox = (await suffix.boundingBox())!;
+  expect(suffixBox.x).toBeGreaterThanOrEqual(buttonBox.x);
+  expect(suffixBox.x + suffixBox.width).toBeLessThanOrEqual(buttonBox.x + buttonBox.width);
+  const nameCut = await oneTap.getByText("pizza night").evaluate((el) => el.scrollWidth > el.clientWidth);
+  expect(nameCut).toBe(false);
+  await oneTap.click();
   await expect(thursday).toContainText("pizza night");
 
   await thursday.getByRole("button", { name: /^Dinner: tacos/ }).click();

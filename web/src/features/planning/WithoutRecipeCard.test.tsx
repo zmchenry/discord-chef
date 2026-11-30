@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -171,5 +171,19 @@ describe("WithoutRecipeCard", () => {
     await userEvent.type(screen.getByLabelText("Name"), "!");
     await userEvent.type(screen.getByLabelText("Search"), " al pastor");
     expect(screen.getByLabelText("Name")).toHaveValue("tacos!");
+  });
+
+  it("the one-tap button always shows \"no recipe\"", () => {
+    const { unmount } = renderAt(<WithoutRecipeCard query="pizza night" initial={undefined} onAdd={vi.fn()} />);
+    const named = within(screen.getByRole("button", { name: "Add “pizza night” without a recipe" }));
+    expect(named.getByText("pizza night")).toBeInTheDocument();
+    expect(named.getByText("no recipe")).toBeInTheDocument();
+    expect(named.queryByText(/without a recipe/)).not.toBeInTheDocument();
+    unmount();
+
+    renderAt(<WithoutRecipeCard query="https://www.instagram.com/reel/abc/" initial={undefined} onAdd={vi.fn()} />);
+    const link = within(screen.getByRole("button", { name: "Add this link without a recipe" }));
+    expect(link.getByText("Add this link")).toBeInTheDocument();
+    expect(link.getByText("no recipe")).toBeInTheDocument();
   });
 });

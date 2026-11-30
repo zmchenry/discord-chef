@@ -52,15 +52,27 @@ export function WithoutRecipeCard({
           variant="secondary"
           className="min-w-0 flex-1 justify-start"
           disabled={!query.trim()}
+          aria-label={isLink ? "Add this link without a recipe" : `Add \u201c${fromQuery.name.trim()}\u201d without a recipe`}
           onClick={add}
         >
-          <span className="truncate">
-            {isLink ? "Add this link without a recipe" : `Add \u201c${fromQuery.name.trim()}\u201d without a recipe`}
+          {isLink ? (
+            <span aria-hidden="true" className="min-w-0 truncate">
+              Add this link
+            </span>
+          ) : (
+            <span aria-hidden="true" className="flex min-w-0">
+              <span className="shrink-0">Add &ldquo;</span>
+              <span className="truncate">{fromQuery.name.trim()}</span>
+              <span className="shrink-0">&rdquo;</span>
+            </span>
+          )}
+          <span aria-hidden="true" className="shrink-0 text-sm font-normal text-muted">
+            no recipe
           </span>
         </Button>
         <Button
           variant="ghost"
-          className="shrink-0"
+          className="shrink-0 text-sm"
           onClick={() => {
             setFocus(isLink ? "name" : "link");
             setExpanded(true);
