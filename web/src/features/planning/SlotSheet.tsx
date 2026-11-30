@@ -11,7 +11,7 @@ import { cx } from "../../lib/cx";
 import { PortionSection } from "../nutrition/PortionSection";
 import { dayName, MEAL_LABEL, shortDate, slotTitle } from "./format";
 import { slotToSet, useSuggestions, type SlotChange } from "./queries";
-import type { TypedMeal } from "./typedMeal";
+import { suggestionQuery, type TypedMeal } from "./typedMeal";
 import { TypedMealSection } from "./TypedMealSection";
 import { WithoutRecipeCard } from "./WithoutRecipeCard";
 
@@ -45,7 +45,7 @@ export function SlotSheet({
 }) {
   const typed = slot?.kind === "custom" ? slot : undefined;
   const [q, setQ] = useState(typed?.freeText ?? "");
-  const query = useDeferredValue(q);
+  const query = suggestionQuery(useDeferredValue(q));
   const suggestions = useSuggestions(weekId, day.date, meal, query);
   const [copying, setCopying] = useState(false);
   const [copyTo, setCopyTo] = useState<string[]>([]);

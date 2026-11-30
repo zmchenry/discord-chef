@@ -9,7 +9,7 @@ import { cx } from "../../lib/cx";
 import { FindNewForTheme } from "../discovery/FindNewForTheme";
 import { MARKER_LABEL, slotTitle } from "../planning/format";
 import type { SlotChange } from "../planning/queries";
-import type { TypedMeal } from "../planning/typedMeal";
+import { suggestionQuery, type TypedMeal } from "../planning/typedMeal";
 import { WithoutRecipeCard } from "../planning/WithoutRecipeCard";
 import { useDinnerIdeas } from "./api";
 
@@ -39,7 +39,7 @@ export function DayStep({
   onPick: (set: NonNullable<SlotChange["set"]>, recipe?: SlotChange["recipe"]) => void;
 }) {
   const [q, setQ] = useState("");
-  const query = useDeferredValue(q);
+  const query = suggestionQuery(useDeferredValue(q));
   const ideas = useDinnerIdeas(weekId, day.date, query);
   const [showAll, setShowAll] = useState(false);
   const search = useRef<HTMLInputElement>(null);

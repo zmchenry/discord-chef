@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { recipeForSlotFrom, splitTyped, toTyped } from "./typedMeal";
+import { recipeForSlotFrom, splitTyped, suggestionQuery, toTyped } from "./typedMeal";
 
 const LINK_ERROR = "Enter a full link starting with https://";
 
@@ -19,6 +19,29 @@ describe("splitTyped", () => {
       link: "https://www.instagram.com/reel/abc/",
     });
     expect(splitTyped("http://a.example/r")).toEqual({ name: "", link: "http://a.example/r" });
+  });
+
+  it("trims a link pasted with spaces around it", () => {
+    expect(splitTyped("  https://a.example/r ")).toEqual({ name: "", link: "https://a.example/r" });
+  });
+
+  it("trims a name", () => {
+    expect(splitTyped("  tacos ")).toEqual({ name: "tacos", link: "" });
+  });
+});
+
+describe("suggestionQuery", () => {
+  it("does not search for a link", () => {
+    expect(suggestionQuery("https://a.example/" + "x".repeat(110))).toBe("");
+  });
+
+  it("cuts a long name to 100 characters", () => {
+    const name = "abcdefghij".repeat(13);
+    expect(suggestionQuery(name)).toBe(name.slice(0, 100));
+  });
+
+  it("keeps a short name", () => {
+    expect(suggestionQuery("tacos")).toBe("tacos");
   });
 });
 
@@ -47,6 +70,25 @@ describe("toTyped", () => {
 
   it("rejects a non-http scheme", () => {
     expect(toTyped("", "ftp://a.example/r")).toEqual({ ok: false, error: LINK_ERROR });
+  });
+
+  it("rejects a link with no host", () => {
+    expect(toTyped("", "https://")).toEqual({ ok: false, error: LINK_ERROR });
+  });
+
+  it("rejects a link with a space in it", () => {
+    expect(toTyped("", "https://foo bar")).toEqual({ ok: false, error: LINK_ERROR });
+  });
+
+  it("rejects a link over 2000 characters", () => {
+    expect(toTyped("", "https://a.example/" + "x".repeat(2000))).toEqual({ ok: false, error: LINK_ERROR });
+  });
+
+  it("accepts a full link", () => {
+    expect(toTyped("", "https://a.example/r")).toEqual({
+      ok: true,
+      value: { freeText: null, linkUrl: "https://a.example/r" },
+    });
   });
 
   it("rejects both fields empty without an error message", () => {

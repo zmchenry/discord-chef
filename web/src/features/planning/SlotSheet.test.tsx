@@ -68,6 +68,19 @@ describe("SlotSheet", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("does not search recipes for a pasted link", async () => {
+    open(undefined);
+    await settled();
+    const pasted = "https://www.example.com/recipes/" + "x".repeat(95);
+    expect(pasted).toHaveLength(127);
+    await userEvent.click(screen.getByPlaceholderText("Search recipes, or type a meal"));
+    await userEvent.paste(pasted);
+    expect(await screen.findByRole("button", { name: "Add this link without a recipe" })).toBeInTheDocument();
+    await settled();
+    const asked = vi.mocked(fetch).mock.calls.map(([input]) => new URL(String(input), "http://x").searchParams.get("q"));
+    expect(asked).not.toContain(pasted);
+  });
+
   it("copies a typed meal with its name and link", async () => {
     const { onApply } = open(typed);
     await settled();

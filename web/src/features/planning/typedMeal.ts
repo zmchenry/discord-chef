@@ -39,7 +39,20 @@ export const NAME_ERROR = "Keep the name to 120 characters or fewer";
 const HTTP = /^https?:\/\//i;
 
 export function splitTyped(query: string): { name: string; link: string } {
-  return HTTP.test(query) ? { name: "", link: query } : { name: query, link: "" };
+  const text = query.trim();
+  return HTTP.test(text) ? { name: "", link: text } : { name: text, link: "" };
+}
+
+// The suggestions endpoint takes at most 100 characters, and a link is not a
+// recipe search.
+export function suggestionQuery(query: string): string {
+  return splitTyped(query).link ? "" : query.slice(0, 100);
+}
+
+function isLink(url: string): boolean {
+  if (url.length > 2000 || !URL.canParse(url)) return false;
+  const { protocol, hostname } = new URL(url);
+  return (protocol === "http:" || protocol === "https:") && hostname !== "";
 }
 
 export function toTyped(
@@ -53,6 +66,6 @@ export function toTyped(
   if (linkUrl && !HTTP.test(linkUrl) && !/\s/.test(linkUrl) && linkUrl.includes(".") && !linkUrl.includes("://")) {
     linkUrl = `https://${linkUrl}`;
   }
-  if (linkUrl && !HTTP.test(linkUrl)) return { ok: false, error: LINK_ERROR };
+  if (linkUrl && !isLink(linkUrl)) return { ok: false, error: LINK_ERROR };
   return { ok: true, value: { freeText: freeText || null, linkUrl: linkUrl || null } };
 }
