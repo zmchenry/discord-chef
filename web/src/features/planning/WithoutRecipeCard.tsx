@@ -18,7 +18,9 @@ export function WithoutRecipeCard({
   const [typedLink, setTypedLink] = useState<string | null>(null);
   const [error, setError] = useState("");
 
-  const fromQuery = query ? splitTyped(query) : { name: initial?.freeText ?? "", link: initial?.linkUrl ?? "" };
+  const fromQuery = initial
+    ? { name: initial.freeText ?? "", link: initial.linkUrl ?? "" }
+    : splitTyped(query);
   const name = typedName ?? fromQuery.name;
   const link = typedLink ?? fromQuery.link;
 

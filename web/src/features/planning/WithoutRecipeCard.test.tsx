@@ -65,6 +65,16 @@ describe("WithoutRecipeCard", () => {
     expect(screen.getByLabelText("Link")).toHaveValue("https://a.example/r");
   });
 
+  it("with initial, the fields ignore the query", async () => {
+    const onAdd = vi.fn();
+    const link = "https://www.instagram.com/reel/abc/";
+    renderAt(<WithoutRecipeCard query="tacos" initial={{ freeText: "tacos", linkUrl: link }} onAdd={onAdd} />);
+    expect(screen.getByLabelText("Link")).toHaveValue(link);
+    expect(screen.getByLabelText("Name")).toHaveValue("tacos");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onAdd).toHaveBeenCalledWith({ freeText: "tacos", linkUrl: link });
+  });
+
   it("follows query until the person types in that field", async () => {
     renderAt(<WithSearch />);
     await userEvent.type(screen.getByLabelText("Search"), "tacos");
