@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 
-import { sundayOf } from "../../../../shared/planningApi";
+import { customTitle, sundayOf } from "../../../../shared/planningApi";
 import type { Meal } from "../../../../shared/schema";
 import { useRecipes } from "../../lib/queries";
 import { nutritionApi, nutritionKeys, useWeekNutrition } from "../nutrition/api";
@@ -54,10 +54,14 @@ export function usePlannedDay(date: string) {
           ? (s.recipe?.title ?? "Recipe")
           : s.kind === "leftovers" && source
             ? `Leftovers: ${source.title}`
-            : MARKER_TITLE[s.kind],
+            : s.kind === "custom"
+              ? customTitle(s.freeText, s.linkUrl)
+              : MARKER_TITLE[s.kind],
       icon: s.kind === "recipe" ? (s.recipe?.icon ?? null) : null,
       servings: m?.serves.servings ?? 2,
       sourceId,
+      freeText: s.freeText,
+      linkUrl: s.linkUrl,
     };
   }
   return {

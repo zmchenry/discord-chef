@@ -44,7 +44,7 @@ const summary: RecipeSummary = {
   ingredientCount: recipe.ingredients.length,
 };
 
-// A week with one locked dinner, one auto-picked lunch and a calendar chip.
+// A week with one locked dinner, one auto-picked lunch, a typed dinner and a calendar chip.
 function weekView(start: string): WeekView {
   const day = (i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
   const ref = { id: recipe.id, title: recipe.title, icon: recipe.icon, totalMinutes: 40 };
@@ -62,9 +62,10 @@ function weekView(start: string): WeekView {
     slots: [
       { date: day(2), meal: "dinner", kind: "recipe", recipeId: recipe.id, recipe: ref, freeText: null, linkUrl: null, source: "manual", locked: true },
       { date: day(3), meal: "lunch", kind: "recipe", recipeId: recipe.id, recipe: ref, freeText: null, linkUrl: null, source: "auto", locked: false },
+      { date: day(4), meal: "dinner", kind: "custom", recipeId: null, recipe: null, freeText: "tacos", linkUrl: "https://www.instagram.com/reel/abc/", source: "manual", locked: false },
       { date: day(6), meal: "dinner", kind: "eat_out", recipeId: null, recipe: null, freeText: null, linkUrl: null, source: "manual", locked: false },
     ],
-    summary: { filled: 3, total: 21, estCostCents: null, shared: [] },
+    summary: { filled: 4, total: 21, estCostCents: null, shared: [] },
     calendar: "ok",
     calendarFetchedAt: Date.now() - 12 * 60_000,
     clashes: [],
@@ -72,6 +73,7 @@ function weekView(start: string): WeekView {
 }
 
 export async function mockApi(page: Page) {
+  let week: WeekView | null = null;
   await page.route("**/api/**", async (route: Route) => {
     const url = new URL(route.request().url());
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
@@ -83,7 +85,26 @@ export async function mockApi(page: Page) {
       case url.pathname === `/api/recipes/${recipe.id}`:
         return json(recipe);
       case /^\/api\/weeks\/[\d-]+$/.test(url.pathname):
-        return json(weekView(url.pathname.split("/").pop()!));
+        week ??= weekView(url.pathname.split("/").pop()!);
+        return json(week);
+      case route.request().method() === "PUT" && /^\/api\/weeks\/[\d-]+\/slots\/[\d-]+\/\w+$/.test(url.pathname): {
+        const [, , , start, , date, meal] = url.pathname.split("/");
+        week ??= weekView(start!);
+        const body = route.request().postDataJSON();
+        const slot = {
+          date: date!,
+          meal: meal as WeekView["slots"][number]["meal"],
+          kind: body.kind,
+          recipeId: body.recipeId,
+          recipe: null,
+          freeText: body.freeText ?? null,
+          linkUrl: body.linkUrl ?? null,
+          source: "manual" as const,
+          locked: body.locked ?? false,
+        };
+        week = { ...week, slots: [...week.slots.filter((s) => !(s.date === date && s.meal === meal)), slot] };
+        return json(week);
+      }
       case /^\/api\/weeks\/[\d-]+\/recommendations$/.test(url.pathname):
         return json({ recommendations: [] });
       default:

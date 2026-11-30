@@ -122,9 +122,9 @@ describe("remainingText", () => {
 
 describe("planChanges", () => {
   const plan = {
-    breakfast: { kind: "recipe" as const, recipeId: "oats", title: "Oats", icon: null, servings: 2, sourceId: null },
-    lunch: { kind: "leftovers" as const, recipeId: null, title: "Leftovers", icon: null, servings: 2, sourceId: "chili" },
-    dinner: { kind: "recipe" as const, recipeId: "chili", title: "Chili", icon: null, servings: 2, sourceId: null },
+    breakfast: { kind: "recipe" as const, recipeId: "oats", title: "Oats", icon: null, servings: 2, sourceId: null, freeText: null, linkUrl: null },
+    lunch: { kind: "leftovers" as const, recipeId: null, title: "Leftovers", icon: null, servings: 2, sourceId: "chili", freeText: null, linkUrl: null },
+    dinner: { kind: "recipe" as const, recipeId: "chili", title: "Chili", icon: null, servings: 2, sourceId: null, freeText: null, linkUrl: null },
   };
   it("replaces, rescales, keeps and leaves alone", () => {
     const v = day({
@@ -137,5 +137,16 @@ describe("planChanges", () => {
     const w = day({ breakfast: [item("oats", 3)] });
     expect(planChanges(w, plan).map((c) => c.action)).toEqual(["servings", "keep", "keep"]);
     expect(planChanges(day({ dinner: [item("chili")] }), {}).map((c) => c.action)).toEqual(["keep", "keep", "replace"]);
+  });
+  it("two different typed meals are a replace", () => {
+    const typed = (freeText: string | null, linkUrl: string | null) => ({
+      ...item(null, 2, "custom"),
+      freeText,
+      linkUrl,
+    });
+    const tacos = { kind: "custom" as const, recipeId: null, title: "tacos", icon: null, servings: 2, sourceId: null, freeText: "tacos", linkUrl: null };
+    expect(planChanges(day({ dinner: [typed("pizza", null)] }), { dinner: tacos })[2]!.action).toBe("replace");
+    expect(planChanges(day({ dinner: [typed("tacos", "https://a.example/x")] }), { dinner: tacos })[2]!.action).toBe("replace");
+    expect(planChanges(day({ dinner: [typed("tacos", null)] }), { dinner: tacos })[2]!.action).toBe("same");
   });
 });

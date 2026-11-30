@@ -41,6 +41,9 @@ export interface ScratchItem {
   servings: number;
   // From the plan: leftovers, eat out or skip. Absent for a picked recipe.
   marker?: Marker;
+  // A typed meal's name and link. Absent on pads saved before typed meals.
+  freeText?: string | null;
+  linkUrl?: string | null;
 }
 
 export const VARIATION_NAMES = ["A", "B", "C"] as const;
@@ -238,6 +241,8 @@ export interface PlannedMeal {
   servings: number;
   // For leftovers: the recipe they come from.
   sourceId: string | null;
+  freeText: string | null;
+  linkUrl: string | null;
 }
 
 export const MARKER_TITLE: Record<Marker, string> = { leftovers: "Leftovers", eat_out: "Eat out", skip: "Skip", custom: "No recipe yet" };
@@ -251,7 +256,15 @@ export function itemsFromPlan(plan: Partial<Record<Meal, PlannedMeal>>, newKey: 
     slots[meal] = [
       m.kind === "recipe"
         ? { key: newKey(), recipeId: m.recipeId, title: m.title, icon: m.icon, servings: m.servings }
-        : { key: newKey(), recipeId: m.kind === "leftovers" ? m.sourceId : null, title: m.title, icon: m.icon, servings: m.servings, marker: m.kind },
+        : {
+            key: newKey(),
+            recipeId: m.kind === "leftovers" ? m.sourceId : null,
+            title: m.title,
+            icon: m.icon,
+            servings: m.servings,
+            marker: m.kind,
+            ...(m.kind === "custom" && { freeText: m.freeText, linkUrl: m.linkUrl }),
+          },
     ];
   }
   return slots;
@@ -276,7 +289,13 @@ export function planChanges(variation: Variation, plan: Partial<Record<Meal, Pla
     const from = plan[meal] ?? null;
     if (!to) return { meal, from, to, action: "keep" };
     const sameMeal =
-      !!from && from.kind === kindOf(to) && (from.kind === "recipe" ? from.recipeId === to.recipeId : true);
+      !!from &&
+      from.kind === kindOf(to) &&
+      (from.kind === "recipe"
+        ? from.recipeId === to.recipeId
+        : from.kind === "custom"
+          ? (from.freeText ?? null) === (to.freeText ?? null) && (from.linkUrl ?? null) === (to.linkUrl ?? null)
+          : true);
     if (!sameMeal) return { meal, from, to, action: "replace" };
     return { meal, from, to, action: from.servings === to.servings ? "same" : "servings" };
   });

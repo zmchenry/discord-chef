@@ -119,7 +119,11 @@ export function ScratchPadPage() {
         .map((c) => ({
           date,
           meal: c.meal,
-          set: { kind: c.to!.marker ?? "recipe", recipeId: c.to!.marker ? null : c.to!.recipeId },
+          set: {
+            kind: c.to!.marker ?? "recipe",
+            recipeId: c.to!.marker ? null : c.to!.recipeId,
+            ...(c.to!.marker === "custom" && { freeText: c.to!.freeText ?? null, linkUrl: c.to!.linkUrl ?? null }),
+          },
           recipe: c.to!.marker ? null : { id: c.to!.recipeId!, title: c.to!.title, icon: c.to!.icon, totalMinutes: null },
         }));
       if (writes.length) await slotMutation.mutateAsync(writes);

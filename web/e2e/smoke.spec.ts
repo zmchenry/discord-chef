@@ -72,6 +72,23 @@ for (const path of ["/week", "/recipes", `/recipes/${recipe.id}`, "/recipes/new"
   });
 }
 
+test("plans a meal without a recipe", async ({ page }) => {
+  await page.goto("/week");
+  const thursday = page.getByRole("heading", { level: 2, name: /^Thu/ }).locator("xpath=../..");
+  await expect(thursday).toContainText("tacos");
+  await expect(thursday).toContainText("No recipe yet");
+
+  await thursday.getByRole("button", { name: "Add breakfast" }).click();
+  await page.getByPlaceholder("Search recipes, or type a meal").fill("pizza night");
+  const card = page.getByRole("form", { name: "Without a recipe" });
+  await card.getByRole("button", { name: "Add" }).click();
+  await expect(thursday).toContainText("pizza night");
+
+  await thursday.getByRole("button", { name: /^Dinner: tacos/ }).click();
+  await expect(page.getByRole("link", { name: "Open link" })).toBeVisible();
+  expect(await smallTargets(page)).toEqual([]);
+});
+
 test("form inputs use at least 16px text and have labels", async ({ page }) => {
   await page.goto("/recipes/new");
   const fields = page.locator("input, textarea");
