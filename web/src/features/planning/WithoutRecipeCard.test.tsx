@@ -65,6 +65,31 @@ describe("WithoutRecipeCard", () => {
     expect(screen.getByLabelText("Link")).toHaveValue("https://a.example/r");
   });
 
+  it("pressing Enter in Name adds the meal", async () => {
+    const onAdd = vi.fn();
+    renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={onAdd} />);
+    await userEvent.type(screen.getByLabelText("Name"), "tacos{Enter}");
+    expect(onAdd).toHaveBeenCalledWith({ freeText: "tacos", linkUrl: null });
+  });
+
+  it("a link without a scheme is saved with https", async () => {
+    const onAdd = vi.fn();
+    renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={onAdd} />);
+    const link = screen.getByLabelText("Link");
+    expect(link).toHaveAttribute("type", "text");
+    await userEvent.type(link, "instagram.com/reel/abc");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onAdd).toHaveBeenCalledWith({ freeText: null, linkUrl: "https://instagram.com/reel/abc" });
+  });
+
+  it("Enter with both fields empty does nothing", async () => {
+    const onAdd = vi.fn();
+    renderAt(<WithoutRecipeCard query="" initial={undefined} onAdd={onAdd} />);
+    await userEvent.type(screen.getByLabelText("Name"), "{Enter}");
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.queryByText("Enter a full link starting with https://")).not.toBeInTheDocument();
+  });
+
   it("with initial, the fields ignore the query", async () => {
     const onAdd = vi.fn();
     const link = "https://www.instagram.com/reel/abc/";

@@ -35,7 +35,15 @@ export function WithoutRecipeCard({
   }
 
   return (
-    <section aria-labelledby="without-recipe-heading" className="grid gap-3 rounded-sm bg-surface p-3">
+    <form
+      noValidate
+      aria-labelledby="without-recipe-heading"
+      className="grid gap-3 rounded-sm bg-surface p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        add();
+      }}
+    >
       <h3 id="without-recipe-heading" className="m-0 text-sm font-semibold">
         Without a recipe
       </h3>
@@ -50,8 +58,10 @@ export function WithoutRecipeCard({
       />
       <TextField
         label="Link"
-        type="url"
+        type="text"
         inputMode="url"
+        autoCapitalize="none"
+        autoCorrect="off"
         placeholder="https://"
         value={link}
         error={error || undefined}
@@ -60,9 +70,9 @@ export function WithoutRecipeCard({
           setError("");
         }}
       />
-      <Button disabled={!name.trim() && !link.trim()} onClick={add}>
+      <Button type="submit" disabled={!name.trim() && !link.trim()}>
         Add
       </Button>
-    </section>
+    </form>
   );
 }
