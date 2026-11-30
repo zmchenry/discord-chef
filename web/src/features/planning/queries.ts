@@ -31,7 +31,14 @@ export const useRecommendations = (id: string) =>
 export interface SlotChange {
   date: string;
   meal: Meal;
-  set: { kind: SlotKind; recipeId: string | null; locked?: boolean; source?: "manual" | "suggested" } | null;
+  set: {
+    kind: SlotKind;
+    recipeId: string | null;
+    freeText?: string | null;
+    linkUrl?: string | null;
+    locked?: boolean;
+    source?: "manual" | "suggested";
+  } | null;
   recipe?: SlotRecipe | null;
 }
 
@@ -40,12 +47,16 @@ function applyChange(week: WeekView, ch: SlotChange): WeekView {
   const prev = week.slots.find((s) => s.date === ch.date && s.meal === ch.meal);
   let slots = others;
   if (ch.set) {
-    const unchanged = prev && prev.kind === ch.set.kind && prev.recipeId === ch.set.recipeId;
+    const unchanged = prev && prev.kind === ch.set.kind && prev.recipeId === ch.set.recipeId &&
+      prev.freeText === (ch.set.freeText ?? null) &&
+      prev.linkUrl === (ch.set.linkUrl ?? null);
     const next: WeekSlot = {
       date: ch.date,
       meal: ch.meal,
       kind: ch.set.kind,
       recipeId: ch.set.recipeId,
+      freeText: ch.set.freeText ?? null,
+      linkUrl: ch.set.linkUrl ?? null,
       recipe: ch.recipe ?? (unchanged ? prev.recipe : null),
       source: unchanged ? prev.source : (ch.set.source ?? "manual"),
       locked: ch.set.locked ?? prev?.locked ?? false,

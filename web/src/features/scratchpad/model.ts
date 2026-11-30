@@ -240,7 +240,7 @@ export interface PlannedMeal {
   sourceId: string | null;
 }
 
-export const MARKER_TITLE: Record<Marker, string> = { leftovers: "Leftovers", eat_out: "Eat out", skip: "Skip" };
+export const MARKER_TITLE: Record<Marker, string> = { leftovers: "Leftovers", eat_out: "Eat out", skip: "Skip", custom: "No recipe yet" };
 
 // The plan's breakfast, lunch and dinner as scratch items.
 export function itemsFromPlan(plan: Partial<Record<Meal, PlannedMeal>>, newKey: () => string): Record<SlotKey, ScratchItem[]> {

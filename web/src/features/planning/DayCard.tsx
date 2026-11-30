@@ -1,4 +1,4 @@
-import { Ban, CalendarClock, Lock, LockOpen, Plus, Repeat, Tag, Utensils, type LucideIcon } from "lucide-react";
+import { Ban, CalendarClock, Lock, LockOpen, PencilLine, Plus, Repeat, Tag, Utensils, type LucideIcon } from "lucide-react";
 
 import { useState } from "react";
 
@@ -15,6 +15,7 @@ const MARKER_ICON: Record<Exclude<SlotKind, "recipe">, LucideIcon> = {
   leftovers: Repeat,
   eat_out: Utensils,
   skip: Ban,
+  custom: PencilLine,
 };
 
 export function DayCard({

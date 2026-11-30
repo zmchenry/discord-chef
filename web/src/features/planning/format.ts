@@ -15,6 +15,7 @@ export const MARKER_LABEL: Record<Exclude<SlotKind, "recipe">, string> = {
   leftovers: "Leftovers",
   eat_out: "Eat out",
   skip: "Skip",
+  custom: "No recipe yet",
 };
 
 // The Button component's pill shape, for buttons that need their own colours.

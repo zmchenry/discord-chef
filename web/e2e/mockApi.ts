@@ -60,9 +60,9 @@ function weekView(start: string): WeekView {
       events: i === 2 ? [{ title: "Soccer", time: "5:30–7", allDay: false }] : [],
     })),
     slots: [
-      { date: day(2), meal: "dinner", kind: "recipe", recipeId: recipe.id, recipe: ref, source: "manual", locked: true },
-      { date: day(3), meal: "lunch", kind: "recipe", recipeId: recipe.id, recipe: ref, source: "auto", locked: false },
-      { date: day(6), meal: "dinner", kind: "eat_out", recipeId: null, recipe: null, source: "manual", locked: false },
+      { date: day(2), meal: "dinner", kind: "recipe", recipeId: recipe.id, recipe: ref, freeText: null, linkUrl: null, source: "manual", locked: true },
+      { date: day(3), meal: "lunch", kind: "recipe", recipeId: recipe.id, recipe: ref, freeText: null, linkUrl: null, source: "auto", locked: false },
+      { date: day(6), meal: "dinner", kind: "eat_out", recipeId: null, recipe: null, freeText: null, linkUrl: null, source: "manual", locked: false },
     ],
     summary: { filled: 3, total: 21, estCostCents: null, shared: [] },
     calendar: "ok",
