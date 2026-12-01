@@ -92,7 +92,7 @@ export function RecipeChoices({
             <div className="flex min-h-14 items-center justify-between gap-3 border-t border-border px-4 py-2 text-sm text-muted">
               <span className="min-w-0">
                 Always on hand:{" "}
-                <span className="font-semibold text-text">{basics.map((v) => displayIngredientName(v.row.name)).join(", ")}</span>
+                <span className="font-semibold text-text">{displayIngredientName(basics.map((v) => v.row.name).join(", "))}</span>
               </span>
               <button
                 type="button"

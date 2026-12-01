@@ -34,19 +34,17 @@ export function ReviewCard({
         to={`/shop?week=${week.id}`}
         className="pressable mx-4 mb-3 flex min-h-14 items-center justify-between gap-3 rounded-card bg-surface px-4 text-text no-underline shadow-card"
       >
-        <span>
+        <span className="min-w-0 truncate">
           <span className="font-bold">Groceries reviewed</span>
           <span className="text-muted"> · {state.toGet} to get</span>
         </span>
-        <span className="flex items-center gap-1 text-sm font-bold text-primary">
-          Shopping list <ChevronRight size={18} aria-hidden="true" />
-        </span>
+        <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-muted" />
       </Link>
     );
 
   if (state.kind === "build")
     return (
-      <Card className="mx-4 mb-3 grid gap-3 p-4 shadow-[inset_0_0_0_1.5px_var(--color-primary)]">
+      <Card className="mx-4 mb-3 grid gap-3 p-4 ring-[1.5px] ring-inset ring-primary">
         <div>
           <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-primary">Groceries</p>
           <p className="m-0 mt-1 text-lg font-bold">Every ingredient is decided</p>
@@ -68,7 +66,7 @@ export function ReviewCard({
   const afterList = week.status === "planned";
 
   return (
-    <Card className="mx-4 mb-3 overflow-hidden shadow-[inset_0_0_0_1.5px_var(--color-primary)]">
+    <Card className="mx-4 mb-3 overflow-hidden ring-[1.5px] ring-inset ring-primary">
       <div className="px-4 pt-3.5">
         <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-primary">
           {afterList ? "Groceries" : `Groceries · ${state.done} of ${state.total} recipes`}

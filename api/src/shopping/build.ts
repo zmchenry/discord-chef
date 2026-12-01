@@ -97,8 +97,8 @@ export async function buildListForWeek(
             name: choice.swapName,
             quantity: r.quantity,
             unit: r.unit,
-            section: choice.swapSection,
-            perishable: choice.swapPerishable,
+            section: choice.swapIngredientId != null ? choice.swapSection : r.section,
+            perishable: choice.swapIngredientId != null ? choice.swapPerishable : r.perishable === 1,
             replaces: name,
           }
         : {

@@ -130,6 +130,15 @@ it('applies get, have, skip and swap to the built list, and decides a shared ing
   expect(items(await list()).cilantro).toBeDefined()
 })
 
+it('files a swap the catalog does not know in the aisle of what it replaces', async () => {
+  await twoDinners()
+  await testDb.db.prepare(`UPDATE ingredients SET section = 'Dairy & Eggs' WHERE name = 'sour cream'`).run()
+  const r = await review()
+  await generate()
+  await choose([{ key: keyOf(r, 'sour cream'), choice: 'swap', swapName: 'creme fraiche' }])
+  expect(items(await list())['creme fraiche']).toMatchObject({ section: 'Dairy & Eggs', replaces: ['sour cream'], ingredientId: null })
+})
+
 it('lets Get override a pantry that says it is in the house, and Have never writes the pantry', async () => {
   await twoDinners()
   const peanut = await testDb.db.prepare(`SELECT id FROM ingredients WHERE name = 'peanut butter'`).first<number>('id')
