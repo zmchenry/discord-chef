@@ -57,6 +57,17 @@ describe("formatQuantity and scaling", () => {
     ]).toEqual(["1½ cups", "½ tsp", "1 cup", "2"]);
   });
 
+  it.each([
+    [1 / 6, "cup", "2⅔ tbsp"],
+    [1 / 3 / 2, "tbsp", "½ tsp"],
+    [0.7, "cup", "⅔ cup"],
+    [2.3, "cup", "2⅓ cups"],
+    [0.1, "cup", "1⅝ tbsp"],
+    [0.17, "lb", "0.17 lb"],
+  ])("%s %s -> %s, never a decimal cup or spoon", (quantity, unit, text) => {
+    expect(formatAmountText(quantity, unit)).toBe(text);
+  });
+
   it("formats a countdown", () => {
     expect([formatClock(605), formatClock(3725), formatClock(0.2)]).toEqual(["10:05", "1:02:05", "0:01"]);
   });

@@ -163,11 +163,36 @@ const PLURAL: Record<string, string> = {
   stick: "sticks",
 };
 
+const withUnit = (text: string, quantity: number, unit: string | null) =>
+  unit ? `${text} ${quantity > 1 && PLURAL[unit] ? PLURAL[unit] : unit}` : text;
+
+const VOLUME = ["cup", "tbsp", "tsp"] as const;
+const NEXT_SMALLER: Record<string, number> = { cup: 16, tbsp: 3 };
+
+const isClean = (n: number) => !formatQuantity(n).includes(".");
+
+function snapped(n: number): string {
+  let whole = Math.floor(n);
+  const choices = whole >= 10 ? NICE.filter(([v]) => v === 0 || v === 0.5 || v === 1) : NICE;
+  let best = choices[0];
+  for (const c of choices) if (Math.abs(n - whole - c[0]) < Math.abs(n - whole - best[0])) best = c;
+  if (best[0] === 1) whole += 1;
+  return `${whole || ""}${best[1]}` || formatDecimal(n);
+}
+
 // (1.5, "cup") -> "1½ cups", (0.5, "tsp") -> "½ tsp", (2, null) -> "2".
 export function formatAmountText(quantity: number, unit: string | null): string {
-  const n = formatQuantity(quantity);
-  if (!unit) return n;
-  return `${n} ${quantity > 1 && PLURAL[unit] ? PLURAL[unit] : unit}`;
+  const start = VOLUME.indexOf(unit as (typeof VOLUME)[number]);
+  if (start < 0 || isClean(quantity)) return withUnit(formatQuantity(quantity), quantity, unit);
+  let q = quantity;
+  for (let i = start + 1; i < VOLUME.length; i++) {
+    q *= NEXT_SMALLER[VOLUME[i - 1]!]!;
+    if (q < 10 && isClean(q)) return withUnit(formatQuantity(q), q, VOLUME[i]!);
+  }
+  q = quantity;
+  let i = start;
+  while (q < 0.25 && i < VOLUME.length - 1) q *= NEXT_SMALLER[VOLUME[i++]!]!;
+  return withUnit(snapped(q), q, VOLUME[i]!);
 }
 
 const formatDecimal = (n: number) => String(Math.round(n * 100) / 100);
