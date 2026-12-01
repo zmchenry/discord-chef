@@ -23,7 +23,7 @@ export function WhichStore({
   const groups = splitByStore(
     [...items].sort((a, b) => a.name.localeCompare(b.name)),
     stores,
-  );
+  ).sort((a, b) => Number(a.store.isDefault) - Number(b.store.isDefault));
   const other = (storeId: number) => stores.find((s) => s.id !== storeId) ?? null;
   return (
     <Sheet labelledBy={titleId} onClose={onClose} className="h-[88dvh]">

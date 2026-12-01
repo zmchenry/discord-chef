@@ -61,6 +61,7 @@ test("Which store moves an item for every week", async ({ page }) => {
   await page.getByRole("menuitem", { name: /Which store/ }).click();
 
   const sheet = page.getByRole("dialog", { name: "Which store" });
+  await expect(sheet.getByRole("region")).toHaveText([/^Publix · 1/, /^Walmart · 5/]);
   await expect(sheet.getByRole("region", { name: "At Publix" }).getByText("Sliced deli turkey")).toBeVisible();
   await sheet.getByRole("button", { name: "Move Bagels to Publix" }).click();
   expect(calls.moved).toEqual([{ items: [{ id: 102, storeId: 2 }], remember: true }]);
