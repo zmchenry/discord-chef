@@ -2,6 +2,9 @@
 // ingredient amounts scaled to a different number of servings.
 
 import { ASSUMED_SERVINGS } from "../../../../shared/household/servings";
+import { displayIngredientName } from "../../../../shared/normalize";
+import { formatAmount } from "../../../../shared/recipeStructure";
+import type { RecipeIngredient } from "../../../../shared/schema";
 
 // ---------------------------------------------------------------------------
 // Durations
@@ -210,3 +213,27 @@ export function scaleIngredientText(raw: string, factor: number): string {
 // without one it offers batch multipliers.
 // The multiplier for amounts: servings over the yield (4 when unknown).
 export const scaleFactor = (base: number | null, servings: number) => servings / (base || ASSUMED_SERVINGS);
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Ingredient rows for cooking mode: the name on the left, the amount (scaled)
+// on the right with an optional conversion under it, grouped under headers
+// when the recipe has groups.
+
+// `group` arrives with the recipe-structure work; until then it's absent.
+export const groupOf = (i: RecipeIngredient) => (i as RecipeIngredient & { group?: string | null }).group ?? null;
+
+export function ingredientName(i: RecipeIngredient, factor = 1): string {
+  // Unparsed lines keep their own wording, with any leading number scaled.
+  if (i.quantity === null && i.unit === null) return capitalize(scaleIngredientText(i.rawText, factor));
+  const name = i.ingredientName ? displayIngredientName(i.ingredientName) : i.rawText;
+  return i.note ? `${name}, ${i.note}` : name;
+}
+
+// formatAmount gives the conversion; the amount itself is always shown with
+// nice fractions ("1⅓ cups", never 1.33), scaled or not.
+export function amountOf(i: RecipeIngredient, factor: number) {
+  const q = i.quantity === null ? null : i.quantity * factor;
+  const written = formatAmount(q, i.unit);
+  return q === null ? written : { primary: formatAmountText(q, i.unit), secondary: written.secondary };
+}

@@ -36,8 +36,10 @@ export const hasDinner = (week: WeekView, date: string) => week.slots.some((s) =
 export const openDinners = (week: WeekView, from = week.id) =>
   week.days.filter((d) => d.date >= from && !hasDinner(week, d.date)).map((d) => d.date);
 
-export function answered(entries: HistoryEntryWire[], date: string): boolean {
-  return entries.filter((e) => e.date === date).every((e) => e.confirmed);
+export function answered(entries: HistoryEntryWire[], week: WeekView, date: string): boolean {
+  return week.slots
+    .filter((s) => s.date === date)
+    .every((s) => entries.some((e) => e.date === date && e.meal === s.meal && e.confirmed));
 }
 
 export function momentAt({

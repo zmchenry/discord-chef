@@ -1,7 +1,6 @@
 import { AlertTriangle, Check, Minus, Plus } from "lucide-react";
 
-import { displayIngredientName } from "../../../../shared/normalize";
-import { formatAmount, groupIngredients } from "../../../../shared/recipeStructure";
+import { groupIngredients } from "../../../../shared/recipeStructure";
 import type { RecipeIngredient } from "../../../../shared/schema";
 import { cx } from "../../lib/cx";
 import {
@@ -12,31 +11,7 @@ import {
   overPlanned,
   SERVINGS_STEP,
 } from "../../../../shared/household/servings";
-import { formatAmountText, scaleIngredientText } from "./cookText";
-
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-// Ingredient rows for cooking mode: the name on the left, the amount (scaled)
-// on the right with an optional conversion under it, grouped under headers
-// when the recipe has groups.
-
-// `group` arrives with the recipe-structure work; until then it's absent.
-const groupOf = (i: RecipeIngredient) => (i as RecipeIngredient & { group?: string | null }).group ?? null;
-
-function ingredientName(i: RecipeIngredient, factor = 1): string {
-  // Unparsed lines keep their own wording, with any leading number scaled.
-  if (i.quantity === null && i.unit === null) return capitalize(scaleIngredientText(i.rawText, factor));
-  const name = i.ingredientName ? displayIngredientName(i.ingredientName) : i.rawText;
-  return i.note ? `${name}, ${i.note}` : name;
-}
-
-// formatAmount gives the conversion; the amount itself is always shown with
-// nice fractions ("1⅓ cups", never 1.33), scaled or not.
-function amountOf(i: RecipeIngredient, factor: number) {
-  const q = i.quantity === null ? null : i.quantity * factor;
-  const written = formatAmount(q, i.unit);
-  return q === null ? written : { primary: formatAmountText(q, i.unit), secondary: written.secondary };
-}
+import { amountOf, groupOf, ingredientName } from "./cookText";
 
 export function IngredientRows({
   items,

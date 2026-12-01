@@ -96,14 +96,20 @@ describe("householdClock", () => {
 });
 
 describe("answered", () => {
-  const entry = (date: string, confirmed: boolean) => ({ date, confirmed }) as HistoryEntryWire;
+  const wed = day(3);
+  const entry = (date: string, meal: string, confirmed: boolean) => ({ date, meal, confirmed }) as HistoryEntryWire;
+  const plan = week(SUN, [wed]);
 
-  it("is true only when every entry for that date is confirmed", () => {
-    expect(answered([entry("2026-12-02", true), entry("2026-12-01", false)], "2026-12-02")).toBe(true);
-    expect(answered([entry("2026-12-02", true), entry("2026-12-02", false)], "2026-12-02")).toBe(false);
+  it("is true when every meal planned that day has a confirmed entry", () => {
+    expect(answered([entry(wed, "dinner", true), entry(day(2), "dinner", false)], plan, wed)).toBe(true);
+  });
+
+  it("is false while a planned meal is unconfirmed or missing from the history", () => {
+    expect(answered([entry(wed, "dinner", false)], plan, wed)).toBe(false);
+    expect(answered([], plan, wed)).toBe(false);
   });
 
   it("is true with nothing planned that day", () => {
-    expect(answered([], "2026-12-02")).toBe(true);
+    expect(answered([], plan, day(4))).toBe(true);
   });
 });
