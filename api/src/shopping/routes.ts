@@ -15,7 +15,7 @@ import {
 import { groceryChoicesInputSchema } from '../../../shared/groceryReview'
 import { requireSession, type AppEnv } from '../session'
 import { buildListForWeek } from './build'
-import { groceryReview, setChoices, weekInputSignature } from './choices'
+import { clearListChange, groceryReview, setChoices, weekInputSignature } from './choices'
 import {
   addItem,
   addRecipeToList,
@@ -78,6 +78,14 @@ shopping.get('/weeks/:start/shopping', requireSession, async (c) => {
 shopping.get('/weeks/:start/groceries', requireSession, async (c) => {
   const weekId = c.req.param('start')
   if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
+  await rebuildIfStale(c, weekId)
+  return c.json(await groceryReview(c.env.DB, weekId))
+})
+
+shopping.delete('/weeks/:start/groceries/came-off', requireSession, async (c) => {
+  const weekId = c.req.param('start')
+  if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
+  await clearListChange(c.env.DB, weekId)
   return c.json(await groceryReview(c.env.DB, weekId))
 })
 

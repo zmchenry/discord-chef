@@ -1,14 +1,19 @@
+import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import type { GroceryReview } from "../../../../shared/groceryReview";
+import { weekToBuyCount } from "../../../../shared/shopping/pantry";
 import { WEEKDAY_LONG, weekdayOf, type WeekView } from "../../../../shared/planningApi";
 import { Button, Card } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { useWeekAction } from "../planning/queries";
-import { useChoose } from "./api";
+import { shoppingApi } from "../shopping/api";
+import { shoppingKey } from "../shopping/queries";
+import { useChoose, useSeenCameOff } from "./api";
 import { RecipeChoices } from "./ChoiceRow";
-import { confirmRecipe, recipeRows, type CardState } from "./logic";
+import { cameOffText, confirmRecipe, recipeRows, type CardState } from "./logic";
 
 export function ReviewCard({
   week,
@@ -26,20 +31,43 @@ export function ReviewCard({
   const navigate = useNavigate();
   const build = () =>
     finish.mutate(undefined, { onSuccess: () => navigate(`/shop?week=${week.id}`) });
+  const list = useQuery({
+    queryKey: shoppingKey(week.id),
+    queryFn: ({ signal }) => shoppingApi.week(week.id, signal),
+    enabled: state.kind === "done",
+  });
+  const { mutate: markSeen } = useSeenCameOff(week.id);
+  const [cameOff, setCameOff] = useState<string | null>(null);
+  const sent = useRef(false);
+  const visible = state.kind !== "hidden";
+  useEffect(() => {
+    if (!review.cameOff) {
+      sent.current = false;
+      return;
+    }
+    if (!visible || sent.current) return;
+    sent.current = true;
+    setCameOff(cameOffText(review.cameOff));
+    markSeen();
+  }, [visible, review.cameOff, markSeen]);
+  const cameOffLine = cameOff && <p className="m-0 px-1 pt-1 text-[13px] text-muted">{cameOff}</p>;
 
   if (state.kind === "hidden") return null;
   if (state.kind === "done")
     return (
-      <Link
-        to={`/shop?week=${week.id}`}
-        className="pressable mx-4 mb-3 flex min-h-14 items-center justify-between gap-3 rounded-card bg-surface px-4 text-text no-underline shadow-card"
-      >
-        <span className="min-w-0 truncate">
-          <span className="font-bold">Groceries reviewed</span>
-          <span className="text-muted"> · {state.toGet} to get</span>
-        </span>
-        <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-muted" />
-      </Link>
+      <div className="mx-4 mb-3 grid gap-1">
+        <Link
+          to={`/shop?week=${week.id}`}
+          className="pressable flex min-h-14 items-center justify-between gap-3 rounded-card bg-surface px-4 text-text no-underline shadow-card"
+        >
+          <span className="min-w-0 truncate">
+            <span className="font-bold">Groceries reviewed</span>
+            {list.data && <span className="text-muted"> · {weekToBuyCount(list.data.lists)} to get</span>}
+          </span>
+          <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-muted" />
+        </Link>
+        {cameOffLine}
+      </div>
     );
 
   if (state.kind === "build")
@@ -56,6 +84,7 @@ export function ReviewCard({
         <button type="button" onClick={onOpen} className="pressable min-h-11 bg-transparent text-sm font-bold text-accent">
           Look again
         </button>
+        {cameOffLine}
       </Card>
     );
 
@@ -100,6 +129,7 @@ export function ReviewCard({
         ) : (
           <Button onClick={onOpen}>{more ? `Keep going · ${more} more here` : "Keep going"}</Button>
         )}
+        {cameOffLine}
       </div>
     </Card>
   );

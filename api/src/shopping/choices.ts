@@ -6,6 +6,7 @@ import { weekDates } from '../../../shared/planningApi'
 import { MEALS, type Meal } from '../../../shared/schema'
 import { aggregate, formatAmount, itemKey } from '../../../shared/shopping/aggregate'
 import { weekServings } from '../household/db'
+import type { ListChange } from './build'
 
 export interface StoredChoice {
   choice: GroceryChoice
@@ -18,8 +19,13 @@ export interface StoredChoice {
 export async function listChoices(db: D1Database, weekId: string): Promise<Map<string, StoredChoice>> {
   const { results } = await db
     .prepare(
-      `SELECT c.item_key, c.choice, c.swap_name, c.swap_ingredient_id, i.section, coalesce(i.perishable, 0) AS perishable
-       FROM grocery_choices c LEFT JOIN ingredients i ON i.id = c.swap_ingredient_id
+      `SELECT c.item_key, c.choice, c.swap_name, i.id AS swap_ingredient_id, i.section, coalesce(i.perishable, 0) AS perishable
+       FROM grocery_choices c
+       LEFT JOIN ingredients i ON i.id = coalesce(c.swap_ingredient_id, (
+         SELECT x.id FROM ingredients x WHERE x.name = c.swap_name
+         UNION ALL
+         SELECT x.id FROM ingredients x, json_each(x.aliases) a WHERE a.value = c.swap_name
+         LIMIT 1))
        WHERE c.week_id = ?1`,
     )
     .bind(weekId)
@@ -101,7 +107,7 @@ export async function groceryReview(db: D1Database, weekId: string): Promise<Gro
     db
       .prepare(`SELECT day, meal, coalesce(free_text, link_url) AS title FROM plan_slots WHERE week_id = ?1 AND kind = 'custom' ORDER BY day`)
       .bind(weekId),
-    db.prepare('SELECT status FROM weeks WHERE id = ?1').bind(weekId),
+    db.prepare('SELECT status, list_change FROM weeks WHERE id = ?1').bind(weekId),
     db.prepare('SELECT count(*) AS n FROM shopping_lists WHERE week_id = ?1').bind(weekId),
   ])
   const lines = lineRes.results as LineRow[]
@@ -168,9 +174,15 @@ export async function groceryReview(db: D1Database, weekId: string): Promise<Gro
     nothingToReview.push({ title: t.title, date: dates[t.day]!, meal: t.meal })
   }
 
+  const week = weekRow.results[0] as { status: 'draft' | 'planned'; list_change: string | null } | undefined
+  const change = week?.list_change ? (JSON.parse(week.list_change) as ListChange) : null
+  const planned = new Set(lines.map((l) => l.recipe_id))
+  const dinners = (change?.cameOff ?? []).filter((d) => !planned.has(d.recipeId)).map((d) => ({ title: d.title, date: dates[d.day]! }))
+
   return {
     weekId,
-    status: ((weekRow.results[0] as { status?: 'draft' | 'planned' } | undefined)?.status ?? 'draft'),
+    status: week?.status ?? 'draft',
+    cameOff: dinners.length ? { dinners, left: change!.left } : null,
     hasList: ((listRow.results[0] as { n: number }).n ?? 0) > 0,
     hasChoices: choices.size > 0,
     recipes,
@@ -239,4 +251,8 @@ export async function skippedThisWeek(db: D1Database, weekId: string): Promise<s
     if (choices.get(itemKey(r.ingredient_id, name))?.choice === 'skip') names.add(name)
   }
   return [...names].sort()
+}
+
+export async function clearListChange(db: D1Database, weekId: string): Promise<void> {
+  await db.prepare('UPDATE weeks SET list_change = NULL WHERE id = ?1').bind(weekId).run()
 }

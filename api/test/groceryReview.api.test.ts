@@ -130,13 +130,59 @@ it('applies get, have, skip and swap to the built list, and decides a shared ing
   expect(items(await list()).cilantro).toBeDefined()
 })
 
-it('files a swap the catalog does not know in the aisle of what it replaces', async () => {
+it('files a swap by the catalog: its own aisle when known, Other when not', async () => {
   await twoDinners()
-  await testDb.db.prepare(`UPDATE ingredients SET section = 'Dairy & Eggs' WHERE name = 'sour cream'`).run()
+  await testDb.db.batch([
+    testDb.db.prepare(`UPDATE ingredients SET section = 'Frozen' WHERE name = 'zucchini'`),
+    testDb.db.prepare(`UPDATE ingredients SET section = 'Dairy & Eggs' WHERE name = 'sour cream'`),
+    testDb.db.prepare(`INSERT INTO ingredients (name, section, aliases, created_at) VALUES ('broccoli', 'Produce', '["fresh broccoli"]', 1)`),
+  ])
   const r = await review()
   await generate()
-  await choose([{ key: keyOf(r, 'sour cream'), choice: 'swap', swapName: 'creme fraiche' }])
-  expect(items(await list())['creme fraiche']).toMatchObject({ section: 'Dairy & Eggs', replaces: ['sour cream'], ingredientId: null })
+  await choose([
+    { key: keyOf(r, 'zucchini'), choice: 'swap', swapName: 'Fresh broccoli' },
+    { key: keyOf(r, 'sour cream'), choice: 'swap', swapName: 'creme fraiche' },
+  ])
+  let byName = items(await list())
+  expect(byName.broccoli).toMatchObject({ section: 'Produce', replaces: ['zucchini'] })
+  expect(byName.broccoli!.ingredientId).not.toBeNull()
+  expect(byName['creme fraiche']).toMatchObject({ section: null, ingredientId: null, replaces: ['sour cream'] })
+
+  await testDb.db.prepare(`INSERT INTO ingredients (name, section, created_at) VALUES ('creme fraiche', 'Dairy & Eggs', 1)`).run()
+  byName = items(await generate())
+  expect(byName['creme fraiche']).toMatchObject({ section: 'Dairy & Eggs' })
+})
+
+it('says once which dinner came off and what left the list with it', async () => {
+  const { thai } = await twoDinners()
+  await generate()
+  await testDb.db.prepare('DELETE FROM plan_slots WHERE recipe_id = ?1').bind(thai.id).run()
+
+  let r = await review()
+  expect(r.cameOff!.dinners).toEqual([{ title: 'Thai Peanut Coconut Chicken', date: '2026-12-10' }])
+  expect([...r.cameOff!.left].sort()).toEqual(['cilantro', 'greek yogurt', 'peanut butter'])
+  expect(items(await list()).zucchini).toBeDefined()
+
+  r = await json<GroceryReview>(devRequest('DELETE', `/api/weeks/${WEEK}/groceries/came-off`))
+  expect(r.cameOff).toBeNull()
+  expect((await review()).cameOff).toBeNull()
+})
+
+it("drops a came-off dinner from the line when it's planned again", async () => {
+  const { thai } = await twoDinners()
+  await generate()
+  await testDb.db.prepare('DELETE FROM plan_slots WHERE recipe_id = ?1').bind(thai.id).run()
+  expect((await review()).cameOff).not.toBeNull()
+  await plan(5, thai.id)
+  expect((await review()).cameOff).toBeNull()
+})
+
+it('records nothing for the first build or a list built before this change', async () => {
+  const { thai } = await twoDinners()
+  await generate()
+  await testDb.db.prepare('UPDATE shopping_lists SET built_from = NULL').run()
+  await testDb.db.prepare('DELETE FROM plan_slots WHERE recipe_id = ?1').bind(thai.id).run()
+  expect((await review()).cameOff).toBeNull()
 })
 
 it('lets Get override a pantry that says it is in the house, and Have never writes the pantry', async () => {

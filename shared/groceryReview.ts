@@ -34,6 +34,9 @@ export const groceryReviewSchema = z.object({
   hasChoices: z.boolean(),
   recipes: z.array(groceryRecipeSchema),
   nothingToReview: z.array(z.object({ title: z.string(), date: isoDateSchema, meal: mealSchema })),
+  cameOff: z
+    .object({ dinners: z.array(z.object({ title: z.string(), date: isoDateSchema })), left: z.array(z.string()) })
+    .nullable(),
 })
 export type GroceryReview = z.infer<typeof groceryReviewSchema>
 

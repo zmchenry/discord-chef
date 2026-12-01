@@ -23,6 +23,7 @@ export interface ListRow {
   status: 'open' | 'done'
   sort: ShoppingSort
   generated_at: number | null
+  built_from?: string | null
 }
 
 export interface ItemRow {

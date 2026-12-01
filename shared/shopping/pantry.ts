@@ -16,3 +16,8 @@ export function splitAlreadyHave<T extends HaveItem>(items: readonly T[]): { toB
   for (const item of items) (isAlreadyHave(item) ? have : toBuy).push(item)
   return { toBuy, have }
 }
+
+export const toBuyCount = (items: readonly HaveItem[]): number => items.filter((i) => !isAlreadyHave(i)).length
+
+export const weekToBuyCount = (lists: ReadonlyArray<{ items: readonly HaveItem[] }>): number =>
+  lists.reduce((n, l) => n + toBuyCount(l.items), 0)

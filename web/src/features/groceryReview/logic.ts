@@ -11,14 +11,14 @@ import {
   type RecipeRef,
 } from "../../../../shared/groceryReview";
 import { displayIngredientName } from "../../../../shared/normalize";
-import { WEEKDAY_SHORT, weekdayOf, type WeekView } from "../../../../shared/planningApi";
+import { WEEKDAY_LONG, WEEKDAY_SHORT, weekdayOf, type WeekView } from "../../../../shared/planningApi";
 import { primaryFor } from "../planning/primary";
 
 export type CardState =
   | { kind: "hidden" }
   | { kind: "review"; recipeIndex: number; done: number; total: number }
   | { kind: "build" }
-  | { kind: "done"; toGet: number };
+  | { kind: "done" };
 
 export function cardState(week: WeekView, review: GroceryReview | undefined, today: string): CardState {
   if (!review || review.weekId !== week.id || review.recipes.length === 0) return { kind: "hidden" };
@@ -27,7 +27,7 @@ export function cardState(week: WeekView, review: GroceryReview | undefined, tod
   if (!ready) return { kind: "hidden" };
   if (!progress.finished) return { kind: "review", recipeIndex: firstOpenRecipe(review), done: progress.done, total: progress.total };
   if (week.status === "draft") return { kind: "build" };
-  return { kind: "done", toGet: toGetCount(review) };
+  return { kind: "done" };
 }
 
 export const reviewDue = (state: CardState) => state.kind === "review" || state.kind === "build";
@@ -35,12 +35,6 @@ export const reviewDue = (state: CardState) => state.kind === "review" || state.
 export function firstOpenRecipe(review: GroceryReview): number {
   const i = review.recipes.findIndex((r) => !recipeDone(r));
   return i >= 0 ? i : Math.max(0, review.recipes.length - 1);
-}
-
-function toGetCount(review: GroceryReview): number {
-  const keys = new Set<string>();
-  for (const r of review.recipes) for (const row of r.rows) if (["get", "swap"].includes(startingChoice(row))) keys.add(row.key);
-  return keys.size;
 }
 
 export const dayShort = (date: string) => WEEKDAY_SHORT[weekdayOf(date)]!;
@@ -92,4 +86,13 @@ export const undecidedOf = (review: GroceryReview, recipeId: string) =>
 
 export function confirmRecipe(review: GroceryReview, recipeId: string) {
   return undecidedOf(review, recipeId).map((row) => ({ key: row.key, choice: startingChoice(row) }));
+}
+
+const andList = (items: string[]) =>
+  items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+
+export function cameOffText(cameOff: NonNullable<GroceryReview["cameOff"]>): string {
+  const dinners = andList(cameOff.dinners.map((d) => `${d.title} came off ${WEEKDAY_LONG[weekdayOf(d.date)]}`));
+  const left = cameOff.left.length ? `${displayIngredientName(andList(cameOff.left))} left the list.` : "Nothing left the list.";
+  return `${dinners}. ${left}`;
 }

@@ -13,6 +13,7 @@ export const groceryApi = {
   review: (weekId: string, signal?: AbortSignal) => request(groceryReviewSchema, `/weeks/${weekId}/groceries`, { signal }),
   choose: (weekId: string, choices: GroceryChoicesInput["choices"]) =>
     request(groceryReviewSchema, `/weeks/${weekId}/groceries/choices`, { method: "PUT", body: { choices } }),
+  seenCameOff: (weekId: string) => request(groceryReviewSchema, `/weeks/${weekId}/groceries/came-off`, { method: "DELETE" }),
 };
 
 const planKey = (week: WeekView | undefined) =>
@@ -59,6 +60,16 @@ export function useChoose(weekId: string) {
     onSuccess: (review) => {
       for (const [key] of qc.getQueriesData<GroceryReview>({ queryKey: groceryKey(weekId) })) qc.setQueryData(key, review);
       void qc.invalidateQueries({ queryKey: shoppingKey(weekId) });
+    },
+  });
+}
+
+export function useSeenCameOff(weekId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => groceryApi.seenCameOff(weekId),
+    onSuccess: (review) => {
+      for (const [key] of qc.getQueriesData<GroceryReview>({ queryKey: groceryKey(weekId) })) qc.setQueryData(key, review);
     },
   });
 }

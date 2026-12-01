@@ -64,3 +64,17 @@ test("Today on a Sunday with next week's dinners picked hands off to the review"
   await expect(page).toHaveURL(`/week?week=${NEXT}&review=1`);
   await expect(page.getByRole("dialog", { name: "Chicken and Zucchini Bake" })).toBeVisible();
 });
+
+test("after the review, the card says once which dinner came off and what left the list", async ({ page }) => {
+  const calls = await mockApi(page, { reviewed: true });
+  await page.clock.setFixedTime(SUNDAY);
+  await page.goto(`/week?week=${NEXT}`);
+  await expect(page.getByRole("link", { name: /Groceries reviewed/ })).toBeVisible();
+  const line = page.getByText("Tacos came off Tuesday. Lean ground beef, taco seasoning and romaine lettuce left the list.");
+  await expect(line).toBeVisible();
+  await expect.poll(() => calls.seenCameOff).toBe(1);
+
+  await page.reload();
+  await expect(page.getByRole("link", { name: /Groceries reviewed/ })).toBeVisible();
+  await expect(line).toHaveCount(0);
+});

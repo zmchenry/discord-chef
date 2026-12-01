@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import type { ShoppingSort } from "../../../../shared/schema";
 import type { ShoppingItemView, ShoppingListView, ShoppingWeekResponse } from "../../../../shared/shopping";
 import { itemKey } from "../../../../shared/shopping/aggregate";
-import { splitAlreadyHave } from "../../../../shared/shopping/pantry";
+import { splitAlreadyHave, toBuyCount } from "../../../../shared/shopping/pantry";
 import { sortItems } from "../../../../shared/shopping/sort";
 import { groupByStore } from "../../../../shared/shopping/store";
 import { addDays, defaultShoppingWeek, formatWeekRange } from "../../../../shared/shopping/week";
@@ -253,6 +253,7 @@ function WeekLists({
     onSkip: (item: Row) => chooseFor(item, "skip"),
   };
   const done = rows.filter((r) => r.checked).length;
+  const total = toBuyCount(list.items);
   const recipeCount = new Set(rows.flatMap((r) => r.recipeIds)).size;
   const learnedNothing = Object.keys(list.learned.sections).length === 0;
 
@@ -279,7 +280,7 @@ function WeekLists({
       <div className="grid gap-1.5">
         <div className="flex items-center justify-between text-[13px] font-semibold tabular-nums text-muted">
           <span>
-            {done} of {rows.length} in the cart
+            {done} of {total} in the cart
           </span>
           {recipeCount > 0 && <span>{recipeCount === 1 ? "1 recipe" : `${recipeCount} recipes`}</span>}
         </div>
@@ -288,12 +289,12 @@ function WeekLists({
           role="progressbar"
           aria-label="In the cart"
           aria-valuemin={0}
-          aria-valuemax={rows.length}
+          aria-valuemax={total}
           aria-valuenow={done}
         >
           <div
             className="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
-            style={{ width: `${rows.length ? (done / rows.length) * 100 : 0}%` }}
+            style={{ width: `${total ? (done / total) * 100 : 0}%` }}
           />
         </div>
       </div>

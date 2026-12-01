@@ -20,3 +20,9 @@ ALTER TABLE shopping_items ADD COLUMN replaces TEXT NOT NULL DEFAULT '[]'
   CHECK (json_valid(replaces) AND json_type(replaces) = 'array');
 
 ALTER TABLE shopping_lists ADD COLUMN input_signature TEXT;
+
+ALTER TABLE shopping_lists ADD COLUMN built_from TEXT
+  CHECK (built_from IS NULL OR (json_valid(built_from) AND json_type(built_from) = 'array'));
+
+ALTER TABLE weeks ADD COLUMN list_change TEXT
+  CHECK (list_change IS NULL OR json_valid(list_change));

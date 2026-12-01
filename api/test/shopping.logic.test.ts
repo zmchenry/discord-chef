@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { aggregate, formatAmount, type AggregateSlot, type SlotIngredient } from '../../shared/shopping/aggregate'
+import { toBuyCount, weekToBuyCount } from '../../shared/shopping/pantry'
 import { learnedRanks, sortItems, type SortableItem } from '../../shared/shopping/sort'
 import { recommendStore } from '../../shared/shopping/store'
 import { splitTrips } from '../../shared/shopping/trips'
@@ -113,5 +114,18 @@ describe('weeks', () => {
     expect(weekIdFor(new Date('2026-11-19T15:00:00Z'))).toBe('2026-11-15')
     expect(defaultShoppingWeek(new Date('2026-11-21T15:00:00Z'))).toBe('2026-11-22')
     expect(formatWeekRange('2026-11-29')).toBe('Nov 29 – Dec 5')
+  })
+})
+
+describe('toBuyCount', () => {
+  it("counts what's on the list to buy, in the cart or not, and leaves out Already have", () => {
+    const weekend = [
+      { checkedAt: null },
+      { checkedAt: 5 },
+      { checkedAt: null, onHand: true },
+      { checkedAt: 5, onHand: true },
+    ]
+    expect(toBuyCount(weekend)).toBe(3)
+    expect(weekToBuyCount([{ items: weekend }, { items: [{ checkedAt: null }] }])).toBe(4)
   })
 })

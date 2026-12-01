@@ -167,6 +167,8 @@ const row = (name: string, extra: Partial<GroceryReview["recipes"][number]["rows
   ...extra,
 });
 
+const dayAfter = (start: string, i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+
 // Next week's grocery review: two real dinners from production, at 2 servings.
 export function groceryReview(start: string): GroceryReview {
   const day = (i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
@@ -176,6 +178,7 @@ export function groceryReview(start: string): GroceryReview {
     hasList: false,
     hasChoices: false,
     nothingToReview: [],
+    cameOff: null,
     recipes: [
       {
         recipeId: "bake",
@@ -209,23 +212,44 @@ export function groceryReview(start: string): GroceryReview {
 export interface MockCalls {
   choices: Array<Array<{ key: string; choice: string; swapName?: string }>>;
   finished: string[];
+  seenCameOff: number;
   logged: Array<Record<string, unknown>>;
   parsed: Array<{ text: string; meal: string }>;
   saved: Array<{ date: string; people: string[]; items: Array<{ meal: string; label: string }> }>;
 }
 
-export async function mockApi(page: Page, { full = false }: { full?: boolean } = {}): Promise<MockCalls> {
+// `reviewed`: every meal planned, the week finished and its groceries reviewed, and Tacos
+// taken off Tuesday since.
+export async function mockApi(page: Page, { full = false, reviewed = false }: { full?: boolean; reviewed?: boolean } = {}): Promise<MockCalls> {
   const weeks = new Map<string, WeekView>();
   const weekFor = (start: string) => {
-    if (!weeks.has(start)) weeks.set(start, weekView(start, full));
+    if (!weeks.has(start)) weeks.set(start, { ...weekView(start, full || reviewed), ...(reviewed && { status: "planned" as const }) });
     return weeks.get(start)!;
   };
   const reviews = new Map<string, GroceryReview>();
   const reviewFor = (start: string) => {
-    if (!reviews.has(start)) reviews.set(start, groceryReview(start));
+    if (!reviews.has(start)) {
+      const review = groceryReview(start);
+      reviews.set(
+        start,
+        reviewed
+          ? {
+              ...review,
+              status: "planned",
+              hasList: true,
+              hasChoices: true,
+              recipes: review.recipes.map((r) => ({ ...r, rows: r.rows.map((x) => ({ ...x, choice: "get" as const })) })),
+              cameOff: {
+                dinners: [{ title: "Tacos", date: dayAfter(start, 2) }],
+                left: ["lean ground beef", "taco seasoning", "romaine lettuce"],
+              },
+            }
+          : review,
+      );
+    }
     return reviews.get(start)!;
   };
-  const calls: MockCalls = { choices: [], finished: [], logged: [], parsed: [], saved: [] };
+  const calls: MockCalls = { choices: [], finished: [], seenCameOff: 0, logged: [], parsed: [], saved: [] };
   const logged: HistoryEntryWire[] = [];
   await page.route("**/api/**", async (route: Route) => {
     const url = new URL(route.request().url());
@@ -299,6 +323,12 @@ export async function mockApi(page: Page, { full = false }: { full?: boolean } =
         return json({ items: [] });
       case /^\/api\/weeks\/[\d-]+\/groceries$/.test(url.pathname):
         return json(reviewFor(url.pathname.split("/")[3]!));
+      case /^\/api\/weeks\/[\d-]+\/groceries\/came-off$/.test(url.pathname): {
+        const start = url.pathname.split("/")[3]!;
+        calls.seenCameOff++;
+        reviews.set(start, { ...reviewFor(start), cameOff: null });
+        return json(reviewFor(start));
+      }
       case /^\/api\/weeks\/[\d-]+\/groceries\/choices$/.test(url.pathname): {
         const start = url.pathname.split("/")[3]!;
         const { choices } = route.request().postDataJSON() as { choices: MockCalls["choices"][number] };

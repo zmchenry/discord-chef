@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GroceryReview, GroceryRow } from "../../../../shared/groceryReview";
 import { weekDates, type WeekSlot, type WeekView } from "../../../../shared/planningApi";
 import { MEALS } from "../../../../shared/schema";
-import { cardState, confirmRecipe, recipeRows, rowView } from "./logic";
+import { cameOffText, cardState, confirmRecipe, recipeRows, rowView } from "./logic";
 
 const SUN = "2026-12-06";
 const dates = weekDates(SUN);
@@ -53,6 +53,7 @@ const review = (over: Partial<GroceryReview> = {}): GroceryReview => ({
   hasList: false,
   hasChoices: false,
   nothingToReview: [],
+  cameOff: null,
   recipes: [
     {
       recipeId: "bake",
@@ -89,7 +90,7 @@ describe("cardState", () => {
       recipes: review().recipes.map((r) => ({ ...r, rows: r.rows.map((x) => ({ ...x, choice: x.choice ?? "get" })) })),
     });
     expect(cardState(week("draft"), decided, SUN).kind).toBe("build");
-    expect(cardState(week("planned"), { ...decided, status: "planned" }, SUN)).toEqual({ kind: "done", toGet: 4 });
+    expect(cardState(week("planned"), { ...decided, status: "planned" }, SUN)).toEqual({ kind: "done" });
   });
 });
 
@@ -119,5 +120,22 @@ describe("rows", () => {
       { key: "n:zucchini", choice: "get" },
       { key: "n:peanut butter", choice: "have" },
     ]);
+  });
+});
+
+describe("cameOffText", () => {
+  it("names the dinner, its day and what left the list", () => {
+    expect(
+      cameOffText({
+        dinners: [{ title: "Tacos", date: dates[2]! }],
+        left: ["lean ground beef", "taco seasoning", "romaine lettuce"],
+      }),
+    ).toBe("Tacos came off Tuesday. Lean ground beef, taco seasoning and romaine lettuce left the list.");
+  });
+
+  it("says so when everything is still needed by another dinner", () => {
+    expect(
+      cameOffText({ dinners: [{ title: "Tacos", date: dates[2]! }, { title: "Fish Tacos", date: dates[5]! }], left: [] }),
+    ).toBe("Tacos came off Tuesday and Fish Tacos came off Friday. Nothing left the list.");
   });
 });

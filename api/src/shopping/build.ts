@@ -37,6 +37,22 @@ interface SlotRow {
 
 const tripKey = (t: Trip | null) => t ?? ''
 
+interface PlannedRecipe {
+  recipeId: string
+  title: string
+  day: number
+}
+
+export interface ListChange {
+  cameOff: Array<{ recipeId: string; title: string; day: number }>
+  left: string[]
+}
+
+function mergeListChange(before: ListChange | null, next: ListChange): ListChange {
+  if (!before) return next
+  return { cameOff: [...before.cameOff, ...next.cameOff], left: [...new Set([...before.left, ...next.left])] }
+}
+
 export async function buildListForWeek(
   env: Pick<Env, 'DB' | 'ANTHROPIC_API_KEY'>,
   weekId: string,
@@ -49,7 +65,7 @@ export async function buildListForWeek(
     .bind(weekId, now)
     .run()
 
-  const [slotRes, listRes, itemRes, storeRes] = await db.batch([
+  const [slotRes, listRes, itemRes, storeRes, plannedRes, changeRes] = await db.batch([
     db
       .prepare(
         `SELECT ps.id AS slot_id, ps.day, ps.recipe_id, ri.ingredient_id, i.name AS ingredient_name, ri.raw_text, ri.quantity, ri.unit,
@@ -67,11 +83,22 @@ export async function buildListForWeek(
       .prepare('SELECT si.* FROM shopping_items si JOIN shopping_lists l ON l.id = si.list_id WHERE l.week_id = ?1 ORDER BY si.id')
       .bind(weekId),
     db.prepare('SELECT id, section_order FROM stores ORDER BY is_default DESC, id'),
+    db
+      .prepare(
+        `SELECT DISTINCT ps.recipe_id AS recipeId, r.title, ps.day FROM plan_slots ps JOIN recipes r ON r.id = ps.recipe_id
+         WHERE ps.week_id = ?1 AND ps.kind = 'recipe' ORDER BY ps.day`,
+      )
+      .bind(weekId),
+    db.prepare('SELECT list_change FROM weeks WHERE id = ?1').bind(weekId),
   ])
   const rows = slotRes.results as SlotRow[]
   const existingLists = listRes.results as ListRow[]
   const existingItems = itemRes.results as ItemRow[]
   const stores = storeRes.results as Array<{ id: number; section_order: string }>
+  const planned = plannedRes.results as PlannedRecipe[]
+  const builtFrom = existingLists[0]?.built_from ? (JSON.parse(existingLists[0].built_from) as PlannedRecipe[]) : null
+  const stillPlanned = new Set(planned.map((p) => p.recipeId))
+  const cameOff = (builtFrom ?? []).filter((p) => !stillPlanned.has(p.recipeId))
   // Each recipe scales to the servings planned, leftovers included, up or
   // down (shared/household/servings.ts).
   const servings = await weekServings(db, weekId)
@@ -97,8 +124,8 @@ export async function buildListForWeek(
             name: choice.swapName,
             quantity: r.quantity,
             unit: r.unit,
-            section: choice.swapIngredientId != null ? choice.swapSection : r.section,
-            perishable: choice.swapIngredientId != null ? choice.swapPerishable : r.perishable === 1,
+            section: choice.swapSection,
+            perishable: choice.swapPerishable,
             replaces: name,
           }
         : {
@@ -256,14 +283,28 @@ export async function buildListForWeek(
 
   // 4. Generated items no recipe needs any more, unless already in the cart,
   //    and lists no longer used.
+  const left: string[] = []
+  const offIds = new Set(cameOff.map((p) => p.recipeId))
   for (const old of generated.values()) {
-    if (old.checked_at == null) stmts.push(db.prepare('DELETE FROM shopping_items WHERE id = ?1').bind(old.id))
+    if (old.checked_at != null) continue
+    stmts.push(db.prepare('DELETE FROM shopping_items WHERE id = ?1').bind(old.id))
+    if ((JSON.parse(old.recipe_ids) as string[]).some((id) => offIds.has(id))) left.push(old.name)
   }
   for (const l of spare) stmts.push(db.prepare('DELETE FROM shopping_lists WHERE id = ?1').bind(l.id))
   for (const list of lists.values()) {
     stmts.push(
-      db.prepare('UPDATE shopping_lists SET generated_at = ?2, input_signature = ?3 WHERE id = ?1').bind(list.id, now, signature),
+      db
+        .prepare('UPDATE shopping_lists SET generated_at = ?2, input_signature = ?3, built_from = ?4 WHERE id = ?1')
+        .bind(list.id, now, signature, JSON.stringify(planned)),
     )
+  }
+  if (cameOff.length) {
+    const before = (changeRes.results[0] as { list_change: string | null } | undefined)?.list_change
+    const change = mergeListChange(before ? (JSON.parse(before) as ListChange) : null, {
+      cameOff: cameOff.map((p) => ({ recipeId: p.recipeId, title: p.title, day: p.day })),
+      left,
+    })
+    stmts.push(db.prepare('UPDATE weeks SET list_change = ?2 WHERE id = ?1').bind(weekId, JSON.stringify(change)))
   }
   await db.batch(stmts)
 
