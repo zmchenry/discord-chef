@@ -22,14 +22,15 @@ for (const width of [360, 412]) {
     for (const menu of await menus.all()) expect(await rightEdgeInside(menu, list)).toBe(true);
   });
 
-  test(`the check-in card's buttons stay inside it at ${width}px`, async ({ page }) => {
+  test(`Log's Planned / Out / Other stay inside the card at ${width}px`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-01T20:40:00-05:00"));
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/week");
-    const card = page.getByRole("region", { name: "How did it go?" });
-    const rows = card.getByRole("listitem");
-    await expect(rows).toHaveCount(2);
-    for (const row of await rows.all())
-      for (const button of await row.getByRole("button").all()) expect(await rightEdgeInside(button, row)).toBe(true);
+    await page.goto("/today");
+    await expect(page.getByRole("heading", { name: "How did today go?" })).toBeVisible();
+    const groups = page.getByRole("radiogroup");
+    await expect(groups).toHaveCount(3);
+    for (const group of await groups.all()) expect(await rightEdgeInside(group, page.locator("main"))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 }
 

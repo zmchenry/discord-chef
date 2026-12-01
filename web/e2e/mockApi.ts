@@ -137,8 +137,20 @@ const historyResponse = (): HistoryResponse => ({
   },
 });
 
-export async function mockApi(page: Page) {
-  let week: WeekView | null = null;
+export interface MockCalls {
+  logged: Array<Record<string, unknown>>;
+  parsed: Array<{ text: string; meal: string }>;
+  saved: Array<{ date: string; people: string[]; items: Array<{ meal: string; label: string }> }>;
+}
+
+export async function mockApi(page: Page): Promise<MockCalls> {
+  const weeks = new Map<string, WeekView>();
+  const weekFor = (start: string) => {
+    if (!weeks.has(start)) weeks.set(start, weekView(start));
+    return weeks.get(start)!;
+  };
+  const calls: MockCalls = { logged: [], parsed: [], saved: [] };
+  const logged: HistoryEntryWire[] = [];
   await page.route("**/api/**", async (route: Route) => {
     const url = new URL(route.request().url());
     const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
@@ -152,11 +164,10 @@ export async function mockApi(page: Page) {
       case url.pathname === `/api/recipes/${recipe.id}`:
         return json(recipe);
       case /^\/api\/weeks\/[\d-]+$/.test(url.pathname):
-        week ??= weekView(url.pathname.split("/").pop()!);
-        return json(week);
+        return json(weekFor(url.pathname.split("/").pop()!));
       case route.request().method() === "PUT" && /^\/api\/weeks\/[\d-]+\/slots\/[\d-]+\/\w+$/.test(url.pathname): {
         const [, , , start, , date, meal] = url.pathname.split("/");
-        week ??= weekView(start!);
+        const week = weekFor(start!);
         const body = route.request().postDataJSON();
         const slot = {
           date: date!,
@@ -169,17 +180,52 @@ export async function mockApi(page: Page) {
           source: "manual" as const,
           locked: body.locked ?? false,
         };
-        week = { ...week, slots: [...week.slots.filter((s) => !(s.date === date && s.meal === meal)), slot] };
-        return json(week);
+        const next = { ...week, slots: [...week.slots.filter((s) => !(s.date === date && s.meal === meal)), slot] };
+        weeks.set(start!, next);
+        return json(next);
       }
       case url.pathname === "/api/history":
         return json(historyResponse());
       case url.pathname === "/api/history/pending":
-        return json({ entries: historyEntries });
+        return json({ entries: [...historyEntries, ...logged] });
+      case url.pathname === "/api/history/log" && route.request().method() === "PUT": {
+        const body = route.request().postDataJSON();
+        calls.logged.push(body);
+        const entry = historyEntry({ ...body, confirmed: true });
+        logged.splice(0, logged.length, ...logged.filter((e) => !(e.date === entry.date && e.meal === entry.meal)), entry);
+        return json(entry);
+      }
+      case url.pathname === "/api/food-log/me":
+        return json({ person: "Zach", people: ["Zach", "Liz"] });
+      case url.pathname === "/api/food-log/parse": {
+        const body = route.request().postDataJSON();
+        calls.parsed.push(body);
+        const item = (label: string) => ({
+          meal: "dinner",
+          label,
+          quantity: null,
+          kcal: 200,
+          protein: null,
+          carbs: null,
+          fat: null,
+          fiber: null,
+          source: "estimate",
+          recipeId: null,
+          servings: null,
+          confidence: "medium",
+          brand: null,
+          recipeTitle: null,
+        });
+        return json({ items: body.text.split(",").map((t: string) => item(t.trim())), source: "claude", message: null });
+      }
+      case url.pathname === "/api/food-log" && route.request().method() === "POST":
+        calls.saved.push(route.request().postDataJSON());
+        return json({ items: [] });
       case /^\/api\/weeks\/[\d-]+\/recommendations$/.test(url.pathname):
         return json({ recommendations: [] });
       default:
         return json({ error: "not mocked" }, 404);
     }
   });
+  return calls;
 }

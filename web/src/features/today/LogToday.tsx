@@ -111,7 +111,7 @@ function MealRow({ row, onChange }: { row: LogRow; onChange: (change: Partial<Lo
               aria-checked={row.answer === a}
               onClick={() => onChange({ answer: a })}
               className={cx(
-                "pressable min-h-11 rounded-full px-2 text-xs font-bold",
+                "pressable min-h-11 min-w-11 rounded-full px-2 text-xs font-bold",
                 row.answer === a ? "bg-text text-bg" : "bg-transparent text-muted",
               )}
             >
