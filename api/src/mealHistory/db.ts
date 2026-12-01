@@ -161,9 +161,10 @@ export async function metaFor(db: D1Database, entries: MealEntry[]): Promise<Map
 }
 
 export function toWire(e: MealEntry, meta: Map<string, RecipeMeta>): HistoryEntryWire {
-  const id = e.recipeId ?? (e.status === 'swapped' ? null : e.plannedRecipeId)
+  const id = e.status === 'eaten' ? (e.recipeId ?? e.plannedRecipeId) : e.status === 'swapped' ? e.recipeId : null
   const m = id ? meta.get(id) : undefined
-  return { ...e, recipe: id && m ? { id, title: m.title, icon: m.icon, imageUrl: m.imageUrl } : null }
+  const plannedTitle = (e.plannedRecipeId ? meta.get(e.plannedRecipeId)?.title : undefined) ?? e.plannedText
+  return { ...e, recipe: id && m ? { id, title: m.title, icon: m.icon, imageUrl: m.imageUrl } : null, plannedTitle }
 }
 
 // ---------------------------------------------------------------------------

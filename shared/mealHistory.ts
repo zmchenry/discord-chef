@@ -427,8 +427,10 @@ export const historyEntrySchema = z.object({
   rating: ratingSchema.nullable(),
   note: z.string().nullable(),
   loggedBy: z.string().nullable(),
-  /** The recipe eaten (or, for a skip or ate-out, the one that was planned). */
+  /** The recipe eaten: the planned one, the one swapped in, or the one leftovers came from. Null for a skip or ate-out. */
   recipe: recipeRefSchema.nullable(),
+  /** The planned recipe's title or typed meal's name, so a skip or ate-out can say what it replaced. */
+  plannedTitle: z.string().nullable().default(null),
 })
 export type HistoryEntryWire = z.infer<typeof historyEntrySchema>
 

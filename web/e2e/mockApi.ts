@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 
+import type { HistoryEntryWire, HistoryResponse } from "../../shared/mealHistory";
 import type { WeekView } from "../../shared/planningApi";
 import type { StructuredRecipe as Recipe } from "../../shared/recipePresentation";
 import type { RecipeSummary } from "../../shared/schema";
@@ -92,6 +93,50 @@ function weekView(start: string): WeekView {
   };
 }
 
+const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+const historyEntry = (over: Partial<HistoryEntryWire>): HistoryEntryWire => ({
+  date: isoDay(-1),
+  meal: "dinner",
+  status: "eaten",
+  confirmed: false,
+  plannedKind: "recipe",
+  plannedRecipeId: recipe.id,
+  plannedText: null,
+  plannedTitle: recipe.title,
+  recipeId: recipe.id,
+  freeText: null,
+  rating: null,
+  note: null,
+  loggedBy: null,
+  recipe: { id: recipe.id, title: recipe.title, icon: recipe.icon, imageUrl: null },
+  ...over,
+});
+
+// A long unbroken title, an eaten recipe, and an ate-out that had a recipe planned.
+export const historyEntries: HistoryEntryWire[] = [
+  historyEntry({ meal: "dinner", plannedKind: "custom", plannedRecipeId: null, recipeId: null, recipe: null, plannedText: "Grandma'sFamousSlowCookerTurkeyChili", plannedTitle: "Grandma'sFamousSlowCookerTurkeyChili" }),
+  historyEntry({ meal: "lunch" }),
+  historyEntry({ meal: "breakfast", status: "ate_out", confirmed: true, recipeId: null, recipe: null }),
+];
+
+const historyResponse = (): HistoryResponse => ({
+  from: isoDay(-55),
+  to: isoDay(0),
+  entries: historyEntries,
+  stats: {
+    meals: 3,
+    cooked: 2,
+    ateOut: 1,
+    skipped: 0,
+    mostMade: [],
+    variety: { last4: 2, prev4: 0 },
+    proteins: [],
+    cuisines: [],
+    homeDinnerStreak: { current: 1, best: 1 },
+  },
+});
+
 export async function mockApi(page: Page) {
   let week: WeekView | null = null;
   await page.route("**/api/**", async (route: Route) => {
@@ -127,6 +172,10 @@ export async function mockApi(page: Page) {
         week = { ...week, slots: [...week.slots.filter((s) => !(s.date === date && s.meal === meal)), slot] };
         return json(week);
       }
+      case url.pathname === "/api/history":
+        return json(historyResponse());
+      case url.pathname === "/api/history/pending":
+        return json({ entries: historyEntries });
       case /^\/api\/weeks\/[\d-]+\/recommendations$/.test(url.pathname):
         return json({ recommendations: [] });
       default:

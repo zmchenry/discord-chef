@@ -9,13 +9,26 @@ export const STATUS: Record<MealStatus, { label: string; icon: LucideIcon }> = {
   swapped: { label: "Something else", icon: Shuffle },
 };
 
-/** What the row is called: the recipe, the free text, the typed meal, or the marker. */
+/** What the row is called: what happened for a skip or ate-out, else the recipe, the free text or the typed meal. */
 export function entryTitle(e: HistoryEntryWire): string {
+  if (e.status === "ate_out" || e.status === "skipped") return STATUS[e.status].label;
   if (e.status === "swapped") return e.recipe?.title ?? e.freeText ?? "Something else";
   if (e.plannedKind === "leftovers") return "Leftovers";
-  if (e.status === "ate_out" && !e.recipe && !e.plannedText) return "Ate out";
-  if (e.status === "skipped" && !e.recipe && !e.plannedText) return "Skipped";
   return e.recipe?.title ?? e.plannedText ?? "A meal";
+}
+
+/** The meal a skip or ate-out replaced, for a "planned: …" line. */
+export function entryPlanned(e: HistoryEntryWire): string | null {
+  if (e.status !== "ate_out" && e.status !== "skipped") return null;
+  if (e.plannedKind === "leftovers") return "Leftovers";
+  return e.plannedTitle;
+}
+
+/** The recipe page for a recipe that was actually eaten; leftovers, typed meals, skips and ate-outs have none. */
+export function entryRecipePath(e: HistoryEntryWire): string | null {
+  if (!e.recipe) return null;
+  if (e.status === "swapped" || (e.status === "eaten" && e.plannedKind !== "leftovers")) return `/recipes/${encodeURIComponent(e.recipe.id)}`;
+  return null;
 }
 
 export const entryIcon = (e: HistoryEntryWire): LucideIcon | null =>

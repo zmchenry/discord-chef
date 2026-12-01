@@ -13,7 +13,8 @@ import { dayName, MEAL_LABEL, shortDate } from "../planning/format";
 import { useHistory } from "./api";
 import { EntryMenu } from "./EntryMenu";
 import { EntryThumb } from "./EntryThumb";
-import { entryTitle, STATUS } from "./format";
+import { EntryLink, EntryTitle } from "./EntryTitle";
+import { STATUS } from "./format";
 import { InsightsCard } from "./InsightsCard";
 import { StatsPanel } from "./StatsPanel";
 
@@ -40,7 +41,7 @@ export function HistoryPage() {
   const all = history.data?.entries ?? [];
   const recipes = new Map<string, string>();
   for (const e of all) if (e.recipe && (e.status === "eaten" || e.status === "swapped")) recipes.set(e.recipe.id, e.recipe.title);
-  const shown = all.filter((e) => (!meal || e.meal === meal) && (!recipeId || e.recipe?.id === recipeId));
+  const shown = all.filter((e) => (!meal || e.meal === meal) && (!recipeId || e.recipe?.id === recipeId || e.plannedRecipeId === recipeId));
   const weeks = new Map<string, HistoryEntryWire[]>();
   for (const e of shown) {
     const w = sundayOf(e.date);
@@ -158,33 +159,35 @@ function EntryRow({ entry: e }: { entry: HistoryEntryWire }) {
   const Status = STATUS[e.status];
   const ate = e.status === "eaten" || e.status === "swapped";
   return (
-    <li className="flex min-h-16 items-center gap-3 border-t border-border px-3 py-2 first:border-t-0">
-      <EntryThumb entry={e} />
-      <span className="min-w-0 flex-1">
-        <span className={cx("block truncate font-semibold", !ate && "text-muted")}>{entryTitle(e)}</span>
-        <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-          <span>
-            {dayName(e.date)} · {MEAL_LABEL[e.meal as Meal]}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span className={cx("inline-flex items-center gap-1", e.confirmed && "font-semibold text-text")}>
-            <Status.icon size={14} aria-hidden="true" />
-            {e.status === "swapped" ? "Instead" : Status.label}
-            {!e.confirmed && <span className="font-normal"> (assumed)</span>}
-          </span>
-          {e.rating === 1 && (
-            <span className="inline-flex items-center text-accent" aria-label="Loved it">
-              <ThumbsUp size={14} aria-hidden="true" />
+    <li className="flex min-h-16 min-w-0 items-center gap-3 border-t border-border px-3 py-2 first:border-t-0">
+      <EntryLink entry={e}>
+        <EntryThumb entry={e} />
+        <span className="min-w-0 flex-1">
+          <EntryTitle entry={e} muted={!ate} />
+          <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+            <span>
+              {dayName(e.date)} · {MEAL_LABEL[e.meal as Meal]}
             </span>
-          )}
-          {e.rating === -1 && (
-            <span className="inline-flex items-center" aria-label="Not again">
-              <ThumbsDown size={14} aria-hidden="true" />
+            <span aria-hidden="true">·</span>
+            <span className={cx("inline-flex items-center gap-1", e.confirmed && "font-semibold text-text")}>
+              <Status.icon size={14} aria-hidden="true" />
+              {e.status === "swapped" ? "Instead" : Status.label}
+              {!e.confirmed && <span className="font-normal"> (assumed)</span>}
             </span>
-          )}
+            {e.rating === 1 && (
+              <span className="inline-flex items-center text-accent" aria-label="Loved it">
+                <ThumbsUp size={14} aria-hidden="true" />
+              </span>
+            )}
+            {e.rating === -1 && (
+              <span className="inline-flex items-center" aria-label="Not again">
+                <ThumbsDown size={14} aria-hidden="true" />
+              </span>
+            )}
+          </span>
+          {e.note && <span className="block text-sm italic text-muted [overflow-wrap:anywhere]">{e.note}</span>}
         </span>
-        {e.note && <span className="block text-sm italic text-muted">{e.note}</span>}
-      </span>
+      </EntryLink>
       <EntryMenu entry={e} />
     </li>
   );

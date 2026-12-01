@@ -9,6 +9,7 @@ import { MEAL_LABEL } from "../planning/format";
 import { useLogMeal, usePending } from "./api";
 import { EntryMenu } from "./EntryMenu";
 import { EntryThumb } from "./EntryThumb";
+import { EntryLink, EntryTitle } from "./EntryTitle";
 import { entryTitle, STATUS } from "./format";
 
 const SHOWN = 3;
@@ -56,16 +57,16 @@ export function CheckInCard() {
           const Status = STATUS[e.status];
           return (
             <li key={key(e)} className="grid min-w-0 gap-3 rounded-card bg-surface p-3 shadow-card">
-              <div className="flex min-w-0 items-center gap-3">
+              <EntryLink entry={e}>
                 <EntryThumb entry={e} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{entryTitle(e)}</span>
+                  <EntryTitle entry={e} />
                   <span className="block text-sm text-muted">
                     {when}
                     {e.confirmed && e.status !== "eaten" && ` · ${Status.label}`}
                   </span>
                 </span>
-              </div>
+              </EntryLink>
               {/* Footer: other answers on the left, the one-tap answer on the right. */}
               <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border pt-2">
                 <EntryMenu

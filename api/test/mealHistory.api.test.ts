@@ -108,3 +108,23 @@ it('assumes planned meals were eaten, logs changes, lists history and writes ins
   expect(facts.source).toBe('facts')
   expect(insightCalls()).toBe(1)
 })
+
+it('gives a skip or ate-out no recipe, only the planned title', async () => {
+  const sandwiches = await json<Recipe>(devRequest('POST', '/api/recipes', { title: 'Bacon and Egg Breakfast Sandwiches', ingredients: [{ rawText: '4 eggs' }] }), 201)
+  for (const [date, meal, kind, recipeId, freeText] of [
+    [MON, 'breakfast', 'recipe', sandwiches.id, null],
+    [MON, 'lunch', 'custom', null, 'tacos'],
+    [MON, 'dinner', 'recipe', sandwiches.id, null],
+  ] as const) {
+    await json(devRequest('PUT', `/api/weeks/${WEEK}/slots/${date}/${meal}`, { kind, recipeId, freeText }))
+  }
+  await json(devRequest('PUT', '/api/history/log', { date: MON, meal: 'breakfast', status: 'ate_out' }))
+  await json(devRequest('PUT', '/api/history/log', { date: MON, meal: 'lunch', status: 'skipped' }))
+
+  const hist = await json<HistoryResponse>(devRequest('GET', '/api/history?weeks=1'))
+  expect(hist.entries.map((e) => [e.meal, e.status, e.recipe?.title ?? null, e.plannedTitle])).toEqual([
+    ['dinner', 'eaten', 'Bacon and Egg Breakfast Sandwiches', 'Bacon and Egg Breakfast Sandwiches'],
+    ['lunch', 'skipped', null, 'tacos'],
+    ['breakfast', 'ate_out', null, 'Bacon and Egg Breakfast Sandwiches'],
+  ])
+})
