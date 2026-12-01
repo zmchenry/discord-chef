@@ -18,7 +18,7 @@ import {
 
 const COPY: Record<NotificationKind, { title: string; detail: string }> = {
   plan_week: { title: "Plan the week", detail: "Saturdays, when next week still has empty dinners." },
-  daily_cooking: { title: "What's cooking", detail: "Each morning: today's meals and anything to thaw tonight." },
+  daily_cooking: { title: "What's cooking", detail: "Each morning: today's meals, anything to thaw tonight, and a nudge when dinner isn't picked yet." },
   list_ready: { title: "Shopping list ready", detail: "When the week's list has been made." },
 };
 

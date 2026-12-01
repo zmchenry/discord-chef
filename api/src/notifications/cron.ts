@@ -103,19 +103,27 @@ export interface TodaySlot {
 const slotName = (s: TodaySlot) =>
   s.kind === 'recipe' ? s.title : s.kind === 'custom' ? customTitle(s.free_text, s.link_url) : KIND_LABEL[s.kind]
 
-// Null when nothing is planned today (skipped slots do not count).
+// Null only when dinner is skipped and nothing else is planned today.
 export function dailyCookingMessage(slots: TodaySlot[], thaw: string[]): PushMessage | null {
   const lines = slots
     .filter((s) => s.kind !== 'skip')
     .sort((a, b) => MEAL_ORDER.indexOf(a.meal) - MEAL_ORDER.indexOf(b.meal))
     .map((s) => `${MEAL_LABEL[s.meal]}: ${slotName(s)}`)
+  const thawLine = thaw.length ? [`Thaw the ${listJoin(thaw)} tonight for tomorrow.`] : []
+  if (!slots.some((s) => s.meal === 'dinner')) {
+    return {
+      title: 'No dinner picked for tonight',
+      body: [...lines, ...thawLine, 'Tap to pick one.'].join('\n'),
+      url: '/today',
+      tag: 'daily_cooking',
+    }
+  }
   if (lines.length === 0) return null
   const dinner = slots.find((s) => s.meal === 'dinner' && (s.kind === 'recipe' || s.kind === 'custom'))
-  if (thaw.length) lines.push(`Thaw the ${listJoin(thaw)} tonight for tomorrow.`)
   return {
     title: dinner ? `Tonight: ${slotName(dinner)}` : "Today's meals",
-    body: lines.join('\n'),
-    url: '/week',
+    body: [...lines, ...thawLine].join('\n'),
+    url: '/today',
     tag: 'daily_cooking',
   }
 }

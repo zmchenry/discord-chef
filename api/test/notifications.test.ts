@@ -92,6 +92,31 @@ describe('cron window and dedupe', () => {
     )
     expect(link?.body).toBe('Dinner: instagram.com')
   })
+
+  it('calls out an open dinner and links to Today to pick it', () => {
+    const msg = dailyCookingMessage(
+      [
+        { meal: 'breakfast', kind: 'recipe', title: 'Pancakes', free_text: null, link_url: null },
+        { meal: 'lunch', kind: 'leftovers', title: null, free_text: null, link_url: null },
+      ],
+      ['salmon'],
+    )
+    expect(msg).toEqual({
+      title: 'No dinner picked for tonight',
+      body: 'Breakfast: Pancakes\nLunch: Leftovers\nThaw the salmon tonight for tomorrow.\nTap to pick one.',
+      url: '/today',
+      tag: 'daily_cooking',
+    })
+  })
+
+  it('calls out an open dinner on a day with nothing else planned', () => {
+    expect(dailyCookingMessage([], [])).toMatchObject({ title: 'No dinner picked for tonight', body: 'Tap to pick one.' })
+  })
+
+  it('opens Today when dinner is planned', () => {
+    const msg = dailyCookingMessage([{ meal: 'dinner', kind: 'recipe', title: 'Chicken Tikka', free_text: null, link_url: null }], [])
+    expect(msg?.url).toBe('/today')
+  })
 })
 
 // A browser's side of Web Push: a P-256 key pair and a 16-byte auth secret,
@@ -300,7 +325,7 @@ describe('notification cron', () => {
         {
           title: 'Tonight: Chicken Tikka',
           body: 'Breakfast: Pancakes\nDinner: Chicken Tikka\nThaw the shrimp tonight for tomorrow.',
-          url: '/week',
+          url: '/today',
           tag: 'daily_cooking',
         },
         {
