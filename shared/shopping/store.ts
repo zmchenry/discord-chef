@@ -1,10 +1,7 @@
-// Estimated totals per store and the cheapest-store recommendation for one
-// trip. A trip is always bought at one store: this never splits items.
+// Which store each item is bought at, and estimated totals per store.
 //
-// The exception is a store pin (ingredients.store_id): turkey that only
-// ever comes from Publix. Pinned items cost the same whichever store the
-// trip goes to, so stores are compared on unpinned items only, and items
-// pinned to another store are listed apart ("Also at Publix").
+// Totals and the cheapest-store recommendation compare stores on unpinned
+// items only: a pinned item costs the same wherever the rest is bought.
 
 export interface PriceRow {
   ingredientId: number
@@ -106,27 +103,33 @@ export function pinnedTotals(
   })
 }
 
-// A trip's list split for display: what is bought at the trip's store
-// (unpinned items and items pinned to it), then one "Also at" group per
-// other pinned store, in storeIds order.
-export function groupByStore<T extends { storeId?: number | null }>(
+export interface StoreRef {
+  id: number
+  isDefault: boolean
+}
+
+const defaultStoreId = (stores: readonly StoreRef[]) => (stores.find((s) => s.isDefault) ?? stores[0])?.id ?? null
+
+// Where an item is bought this week: its own store for the week, else the
+// ingredient's pin, else the default store. A store not in `stores` (hidden)
+// doesn't count.
+export function itemStoreId(
+  override: number | null | undefined,
+  pin: number | null | undefined,
+  stores: readonly StoreRef[],
+): number | null {
+  for (const id of [override, pin]) if (id != null && stores.some((s) => s.id === id)) return id
+  return defaultStoreId(stores)
+}
+
+// One group per store, in `stores` order, each holding the items bought there.
+export function splitByStore<T extends { storeId?: number | null }, S extends StoreRef>(
   items: readonly T[],
-  tripStoreId: number,
-  storeIds: readonly number[],
-): { main: T[]; also: Array<{ storeId: number; items: T[] }> } {
-  const main: T[] = []
-  const elsewhere = new Map<number, T[]>()
-  for (const item of items) {
-    const pin = item.storeId ?? null
-    if (pin === null || pin === tripStoreId) main.push(item)
-    else elsewhere.set(pin, [...(elsewhere.get(pin) ?? []), item])
-  }
-  const rank = (id: number) => {
-    const i = storeIds.indexOf(id)
-    return i < 0 ? storeIds.length + id : i
-  }
-  const also = [...elsewhere.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([storeId, its]) => ({ storeId, items: its }))
-  return { main, also }
+  stores: readonly S[],
+): Array<{ store: S; items: T[] }> {
+  const fallback = defaultStoreId(stores)
+  return stores.map((store) => ({
+    store,
+    items: items.filter((i) => (i.storeId != null && stores.some((s) => s.id === i.storeId) ? i.storeId : fallback) === store.id),
+  }))
 }

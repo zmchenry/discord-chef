@@ -4,7 +4,6 @@ import { aggregate, formatAmount, type AggregateSlot, type SlotIngredient } from
 import { toBuyCount, weekToBuyCount } from '../../shared/shopping/pantry'
 import { learnedRanks, sortItems, type SortableItem } from '../../shared/shopping/sort'
 import { recommendStore } from '../../shared/shopping/store'
-import { splitTrips } from '../../shared/shopping/trips'
 import { defaultShoppingWeek, formatWeekRange, weekIdFor } from '../../shared/shopping/week'
 
 const ing = (ingredientId: number | null, name: string, quantity: number | null = null, unit: string | null = null, perishable = false): SlotIngredient => ({
@@ -29,27 +28,6 @@ describe('aggregate', () => {
   ]
   it.each(cases)('%s', (_name, slots, expected) => {
     expect(aggregate(slots).map((i) => [i.name, formatAmount(i.parts), i.recipeIds])).toEqual(expected)
-  })
-})
-
-describe('splitTrips', () => {
-  const slots = [
-    { day: 1, recipeId: 'mon' },
-    { day: 4, recipeId: 'thu' },
-    { day: 6, recipeId: 'sat' },
-    { day: 2, recipeId: 'tueAndFri' },
-    { day: 5, recipeId: 'tueAndFri' },
-  ]
-  const cases: Array<[string, { perishable: boolean; recipeIds: string[] }, 'weekend' | 'midweek']> = [
-    ['perishable, only Thu-Sat recipes', { perishable: true, recipeIds: ['thu', 'sat'] }, 'midweek'],
-    ['perishable, one recipe early in the week', { perishable: true, recipeIds: ['thu', 'mon'] }, 'weekend'],
-    ['perishable, a recipe planned Tue and Fri', { perishable: true, recipeIds: ['tueAndFri'] }, 'weekend'],
-    ['pantry item for a Saturday recipe', { perishable: false, recipeIds: ['sat'] }, 'weekend'],
-    ['no recipes', { perishable: true, recipeIds: [] }, 'weekend'],
-  ]
-  it.each(cases)('%s', (_name, item, trip) => {
-    const split = splitTrips([item], slots)
-    expect(split[trip]).toEqual([item])
   })
 })
 

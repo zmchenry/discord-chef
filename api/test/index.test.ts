@@ -96,13 +96,12 @@ describe('GET /api/me', () => {
 })
 
 describe('GET /api/stores', () => {
-  it('returns the three seeded stores, default first, with section order', async () => {
+  it('returns the shown stores, default first, with section order, and not the hidden Aldi', async () => {
     const res = await call(devEnv(testDb.db), devRequest('GET', '/api/stores'))
     expect(res.status).toBe(200)
     const { stores } = (await res.json()) as { stores: Array<{ name: string; isDefault: boolean; sectionOrder: string[] }> }
     expect(stores.map((s) => [s.name, s.isDefault])).toEqual([
       ['Walmart', true],
-      ['Aldi', false],
       ['Publix', false],
     ])
     expect(stores[0].sectionOrder).toEqual([

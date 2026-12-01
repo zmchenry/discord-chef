@@ -1,9 +1,7 @@
 import { roundUpAmount } from '../../../shared/household/servings'
 import { normalizeIngredientName } from '../../../shared/normalize'
-import type { Trip } from '../../../shared/schema'
 import { aggregate, formatAmount, itemKey, type AggregatedItem, type AggregateSlot } from '../../../shared/shopping/aggregate'
 import { sortItems } from '../../../shared/shopping/sort'
-import { splitTrips } from '../../../shared/shopping/trips'
 import { weekServings } from '../household/db'
 import { listChoices, weekInputSignature } from './choices'
 import type { ItemRow, ListRow } from './db'
@@ -17,9 +15,8 @@ import { estimateWeekPrices } from './prices'
 // staples are never touched (except to move onto a surviving list); generated
 // items no recipe needs any more are deleted unless they're in the cart.
 //
-// twoTrips switches between one list (trip null) and a weekend + midweek
-// pair. Absent, the week keeps its current split (one list for a new week).
-// waitUntil, when given, runs price estimates for the list without making
+// A week has one list. A week left with two trips from before the store
+// split is folded into one. waitUntil, when given, runs price estimates for the list without making
 // the caller wait on them.
 
 interface SlotRow {
@@ -34,8 +31,6 @@ interface SlotRow {
   section: string | null
   perishable: number
 }
-
-const tripKey = (t: Trip | null) => t ?? ''
 
 interface PlannedRecipe {
   recipeId: string
@@ -56,7 +51,7 @@ function mergeListChange(before: ListChange | null, next: ListChange): ListChang
 export async function buildListForWeek(
   env: Pick<Env, 'DB' | 'ANTHROPIC_API_KEY'>,
   weekId: string,
-  opts: { twoTrips?: boolean; waitUntil?: (p: Promise<unknown>) => void } = {},
+  opts: { waitUntil?: (p: Promise<unknown>) => void } = {},
   now = Date.now(),
 ): Promise<void> {
   const db = env.DB
@@ -143,47 +138,23 @@ export async function buildListForWeek(
     parts: it.parts.map((p) => ({ ...p, quantity: roundUpAmount(p.quantity, p.unit) })),
   }))
 
-  const twoTrips = opts.twoTrips ?? existingLists.some((l) => l.trip !== null)
-  const byTrip = new Map<string, AggregatedItem[]>()
-  if (twoTrips) {
-    const split = splitTrips(items, [...slots.values()])
-    byTrip.set('weekend', split.weekend)
-    byTrip.set('midweek', split.midweek)
-  } else {
-    byTrip.set('', items)
-  }
-  const targets: Array<Trip | null> = twoTrips ? ['weekend', 'midweek'] : [null]
-
-  // 2. Make sure each target list exists. A list whose trip is going away
-  //    is reused (renamed) before a new one is created, so ids, store
-  //    choice and check history carry over between one and two trips.
-  const lists = new Map<string, { id: number; storeId: number; sectionOrder: string[] }>()
-  const spare = existingLists.filter((l) => !targets.includes(l.trip))
-  const defaultStore = existingLists[0]?.store_id ?? stores[0].id
-  const orderOf = (storeId: number) =>
+  // 2. Make sure the week's list exists. Any other list is a trip from
+  //    before the store split: its items move onto this one.
+  const kept = existingLists.find((l) => l.trip === null) ?? existingLists[0]
+  const spare = existingLists.filter((l) => l !== kept)
+  const sectionOrder = (storeId: number) =>
     JSON.parse(stores.find((s) => s.id === storeId)?.section_order ?? '[]') as string[]
-  for (const trip of targets) {
-    let list = existingLists.find((l) => l.trip === trip)
-    if (!list) {
-      const reuse = spare.shift()
-      if (reuse) {
-        await db.prepare('UPDATE shopping_lists SET trip = ?2 WHERE id = ?1').bind(reuse.id, trip).run()
-        list = { ...reuse, trip }
-      } else {
-        const id = await db
-          .prepare(
-            `INSERT INTO shopping_lists (week_id, trip, store_id, created_at) VALUES (?1, ?2, ?3, ?4) RETURNING id`,
-          )
-          .bind(weekId, trip, defaultStore, now)
-          .first<number>('id')
-        list = { id: id!, week_id: weekId, trip, store_id: defaultStore, status: 'open', sort: 'aisle', generated_at: null }
-      }
-    }
-    lists.set(tripKey(trip), { id: list.id, storeId: list.store_id, sectionOrder: orderOf(list.store_id) })
+  let list: { id: number; storeId: number; sectionOrder: string[] }
+  if (kept) {
+    if (kept.trip !== null) await db.prepare('UPDATE shopping_lists SET trip = NULL WHERE id = ?1').bind(kept.id).run()
+    list = { id: kept.id, storeId: kept.store_id, sectionOrder: sectionOrder(kept.store_id) }
+  } else {
+    const id = await db
+      .prepare(`INSERT INTO shopping_lists (week_id, trip, store_id, created_at) VALUES (?1, NULL, ?2, ?3) RETURNING id`)
+      .bind(weekId, stores[0].id, now)
+      .first<number>('id')
+    list = { id: id!, storeId: stores[0].id, sectionOrder: sectionOrder(stores[0].id) }
   }
-  const firstList = lists.get(tripKey(targets[0]))!
-  const listForTrip = (trip: Trip | null) => lists.get(tripKey(trip)) ?? firstList
-  const tripOfList = new Map(existingLists.map((l) => [l.id, l.trip]))
 
   // 3. Match generated items to existing ones by ingredient (or name).
   const stmts: D1PreparedStatement[] = []
@@ -195,90 +166,78 @@ export async function buildListForWeek(
     else generated.set(key, it)
   }
 
-  // Ranks continue after the highest rank already on each list.
-  const maxRank = new Map<number, number>()
-  const bumpRank = (listId: number, rank: number | null) =>
-    rank != null && maxRank.set(listId, Math.max(maxRank.get(listId) ?? -1, rank))
+  // Ranks continue after the highest rank already on the list.
+  let maxRank = -1
+  const bumpRank = (rank: number | null) => rank != null && (maxRank = Math.max(maxRank, rank))
 
-  // Manual items and staples stay, moved onto a surviving list if theirs is
-  // going away.
+  // Manual items and staples stay, moved onto the list if theirs is going.
   for (const it of existingItems) {
     if (it.source === 'generated') continue
-    const target = listForTrip(tripOfList.get(it.list_id) ?? null)
-    if (target.id !== it.list_id) {
-      stmts.push(db.prepare('UPDATE shopping_items SET list_id = ?2 WHERE id = ?1').bind(it.id, target.id))
-    }
-    bumpRank(target.id, it.manual_rank)
+    if (it.list_id !== list.id) stmts.push(db.prepare('UPDATE shopping_items SET list_id = ?2 WHERE id = ?1').bind(it.id, list.id))
+    bumpRank(it.manual_rank)
   }
 
-  const fresh: Array<{ listId: number; item: AggregatedItem }> = []
-  for (const [trip, tripItems] of byTrip) {
-    const list = lists.get(trip)!
-    for (const item of tripItems) {
-      const old = generated.get(item.key)
-      const single = item.parts.length === 1 ? item.parts[0] : null
-      const values = [
-        list.id,
-        item.ingredientId,
-        item.name,
-        single?.quantity ?? null,
-        single?.unit ?? null,
-        formatAmount(item.parts),
-        item.section,
-        JSON.stringify(item.recipeIds),
-        JSON.stringify(item.replaces),
-      ] as const
-      if (old) {
-        generated.delete(item.key)
-        bumpRank(list.id, old.manual_rank)
-        stmts.push(
-          db
-            .prepare(
-              `UPDATE shopping_items SET list_id = ?2, ingredient_id = ?3, name = ?4, quantity = ?5, unit = ?6,
-                 amount_text = ?7, section = ?8, recipe_ids = ?9, replaces = ?10 WHERE id = ?1`,
-            )
-            .bind(old.id, ...values),
-        )
-      } else {
-        fresh.push({ listId: list.id, item })
-      }
+  const fresh: AggregatedItem[] = []
+  for (const item of items) {
+    const old = generated.get(item.key)
+    const single = item.parts.length === 1 ? item.parts[0] : null
+    const values = [
+      list.id,
+      item.ingredientId,
+      item.name,
+      single?.quantity ?? null,
+      single?.unit ?? null,
+      formatAmount(item.parts),
+      item.section,
+      JSON.stringify(item.recipeIds),
+      JSON.stringify(item.replaces),
+    ] as const
+    if (old) {
+      generated.delete(item.key)
+      bumpRank(old.manual_rank)
+      stmts.push(
+        db
+          .prepare(
+            `UPDATE shopping_items SET list_id = ?2, ingredient_id = ?3, name = ?4, quantity = ?5, unit = ?6,
+               amount_text = ?7, section = ?8, recipe_ids = ?9, replaces = ?10 WHERE id = ?1`,
+          )
+          .bind(old.id, ...values),
+      )
+    } else {
+      fresh.push(item)
     }
   }
 
   // New items get manual ranks in aisle order, after everything kept.
-  for (const list of lists.values()) {
-    const mine = fresh.filter((f) => f.listId === list.id)
-    const sorted = sortItems(
-      mine.map((f) => ({ ...f.item, manualRank: null, checked: false, f })),
-      'aisle',
-      list,
-    ).flatMap((g) => g.items)
-    let rank = (maxRank.get(list.id) ?? -1) + 1
-    for (const { f } of sorted) {
-      const it = f.item
-      const single = it.parts.length === 1 ? it.parts[0] : null
-      stmts.push(
-        db
-          .prepare(
-            `INSERT INTO shopping_items
-               (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, replaces, source, manual_rank, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'generated', ?10, ?11)`,
-          )
-          .bind(
-            list.id,
-            it.ingredientId,
-            it.name,
-            single?.quantity ?? null,
-            single?.unit ?? null,
-            formatAmount(it.parts),
-            it.section,
-            JSON.stringify(it.recipeIds),
-            JSON.stringify(it.replaces),
-            rank++,
-            now,
-          ),
-      )
-    }
+  const sorted = sortItems(
+    fresh.map((f) => ({ ...f, manualRank: null, checked: false, f })),
+    'aisle',
+    list,
+  ).flatMap((g) => g.items)
+  let rank = maxRank + 1
+  for (const { f: it } of sorted) {
+    const single = it.parts.length === 1 ? it.parts[0] : null
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO shopping_items
+             (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, replaces, source, manual_rank, created_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'generated', ?10, ?11)`,
+        )
+        .bind(
+          list.id,
+          it.ingredientId,
+          it.name,
+          single?.quantity ?? null,
+          single?.unit ?? null,
+          formatAmount(it.parts),
+          it.section,
+          JSON.stringify(it.recipeIds),
+          JSON.stringify(it.replaces),
+          rank++,
+          now,
+        ),
+    )
   }
 
   // 4. Generated items no recipe needs any more, unless already in the cart,
@@ -286,18 +245,19 @@ export async function buildListForWeek(
   const left: string[] = []
   const offIds = new Set(cameOff.map((p) => p.recipeId))
   for (const old of generated.values()) {
-    if (old.checked_at != null) continue
+    if (old.checked_at != null) {
+      if (old.list_id !== list.id) stmts.push(db.prepare('UPDATE shopping_items SET list_id = ?2 WHERE id = ?1').bind(old.id, list.id))
+      continue
+    }
     stmts.push(db.prepare('DELETE FROM shopping_items WHERE id = ?1').bind(old.id))
     if ((JSON.parse(old.recipe_ids) as string[]).some((id) => offIds.has(id))) left.push(old.name)
   }
   for (const l of spare) stmts.push(db.prepare('DELETE FROM shopping_lists WHERE id = ?1').bind(l.id))
-  for (const list of lists.values()) {
-    stmts.push(
-      db
-        .prepare('UPDATE shopping_lists SET generated_at = ?2, input_signature = ?3, built_from = ?4 WHERE id = ?1')
-        .bind(list.id, now, signature, JSON.stringify(planned)),
-    )
-  }
+  stmts.push(
+    db
+      .prepare('UPDATE shopping_lists SET generated_at = ?2, input_signature = ?3, built_from = ?4 WHERE id = ?1')
+      .bind(list.id, now, signature, JSON.stringify(planned)),
+  )
   if (cameOff.length) {
     const before = (changeRes.results[0] as { list_change: string | null } | undefined)?.list_change
     const change = mergeListChange(before ? (JSON.parse(before) as ListChange) : null, {

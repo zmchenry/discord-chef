@@ -4,7 +4,7 @@ import type { PinnedIngredient, ShoppingItemView, ShoppingListView, ShoppingWeek
 import { formatPart } from '../../../shared/shopping/aggregate'
 import { isAlreadyHave } from '../../../shared/shopping/pantry'
 import { learnedRanks } from '../../../shared/shopping/sort'
-import { pinnedTotals, recommendStore, storeTotals } from '../../../shared/shopping/store'
+import { itemStoreId, pinnedTotals, recommendStore, storeTotals, type StoreRef } from '../../../shared/shopping/store'
 import { listStores } from '../db'
 import { haveEnough, isPantryBasic } from '../../../shared/pantry'
 import { haveEnoughOf, setPantryStatement } from '../pantry/db'
@@ -41,6 +41,7 @@ export interface ItemRow {
   checked_at: number | null
   checked_by: string | null
   replaces?: string
+  store_id?: number | null
   // The ingredient's store pin, joined in by ITEM_SELECT.
   pin_store_id?: number | null
 }
@@ -64,7 +65,7 @@ const strings = (json: string): string[] => {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
 }
 
-export const toItemView = (r: ItemRow): ShoppingItemView => ({
+export const toItemView = (r: ItemRow, stores: readonly StoreRef[]): ShoppingItemView => ({
   id: r.id,
   listId: r.list_id,
   ingredientId: r.ingredient_id,
@@ -78,7 +79,7 @@ export const toItemView = (r: ItemRow): ShoppingItemView => ({
   manualRank: r.manual_rank,
   checkedAt: r.checked_at,
   checkedBy: r.checked_by,
-  storeId: r.pin_store_id ?? null,
+  storeId: itemStoreId(r.store_id, r.pin_store_id, stores),
   replaces: strings(r.replaces ?? '[]'),
 })
 
@@ -141,10 +142,12 @@ export async function getShoppingWeek(db: D1Database, weekId: string): Promise<S
       .map((i) => {
         const choice = choiceFor(i)
         const pantry = i.ingredient_id != null && have.has(i.ingredient_id)
-        return { ...toItemView(i), onHand: choice ? choice === 'have' : pantry, haveThisWeek: choice === 'have' }
+        return { ...toItemView(i, stores), onHand: choice ? choice === 'have' : pantry, haveThisWeek: choice === 'have' }
       })
-    // Totals and the recommendation count only what is still to buy.
-    const toBuy = its.filter((i) => !isAlreadyHave(i))
+    // Totals and the recommendation count only what is still to buy, and
+    // compare stores on the items with no pin.
+    const pins = new Map(items.map((i) => [i.id, i.pin_store_id ?? null]))
+    const toBuy = its.filter((i) => !isAlreadyHave(i)).map((i) => ({ ...i, storeId: pins.get(i.id) ?? null }))
     return {
       id: l.id,
       weekId: l.week_id,
@@ -163,7 +166,6 @@ export async function getShoppingWeek(db: D1Database, weekId: string): Promise<S
 
   return {
     weekId,
-    twoTrips: lists.some((l) => l.trip !== null),
     lists: views,
     recipes: Object.fromEntries((recipeRes.results as Array<{ id: string; title: string }>).map((r) => [r.id, r.title])),
     stores,
@@ -175,14 +177,15 @@ export async function getList(db: D1Database, id: number): Promise<ListRow | nul
   return db.prepare('SELECT * FROM shopping_lists WHERE id = ?1').bind(id).first<ListRow>()
 }
 
-export async function getItem(db: D1Database, id: number): Promise<(ItemRow & { store_id: number; week_id: string }) | null> {
+export async function getItem(db: D1Database, id: number): Promise<(ItemRow & { week_id: string }) | null> {
   return db
     .prepare(
-      `SELECT si.*, l.store_id, l.week_id FROM shopping_items si
-       JOIN shopping_lists l ON l.id = si.list_id WHERE si.id = ?1`,
+      `SELECT si.*, i.store_id AS pin_store_id, l.week_id FROM shopping_items si
+       JOIN shopping_lists l ON l.id = si.list_id
+       LEFT JOIN ingredients i ON i.id = si.ingredient_id WHERE si.id = ?1`,
     )
     .bind(id)
-    .first<ItemRow & { store_id: number; week_id: string }>()
+    .first<ItemRow & { week_id: string }>()
 }
 
 const uncheckStatements = (db: D1Database, itemId: number) => [
@@ -216,6 +219,7 @@ export async function patchItem(
 ): Promise<ShoppingItemView | null> {
   const item = await getItem(db, id)
   if (!item) return null
+  const stores = await listStores(db)
   const stmts: D1PreparedStatement[] = []
   if (patch.checked === true && item.checked_at == null) {
     stmts.push(
@@ -225,7 +229,7 @@ export async function patchItem(
           `INSERT INTO check_events (store_id, ingredient_id, section, checked_at, list_id, item_id)
            VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
         )
-        .bind(item.store_id, item.ingredient_id, item.section, now, item.list_id, id),
+        .bind(itemStoreId(item.store_id, item.pin_store_id, stores), item.ingredient_id, item.section, now, item.list_id, id),
     )
     // Bought: a shelf-stable basic or staple is on hand now (pantry). Fresh
     // things get used up during the week, so they are not remembered as on hand.
@@ -252,7 +256,7 @@ export async function patchItem(
   }
   if (stmts.length) await db.batch(stmts)
   const row = await db.prepare(`${ITEM_SELECT} WHERE si.id = ?1`).bind(id).first<ItemRow>()
-  return row && toItemView(row)
+  return row && toItemView(row, stores)
 }
 
 export async function deleteItem(db: D1Database, id: number): Promise<string | null> {
@@ -288,7 +292,7 @@ const findIngredient = (db: D1Database, name: string) =>
 export async function addItem(
   db: D1Database,
   listId: number,
-  input: { name?: string; ingredientId?: number },
+  input: { name?: string; ingredientId?: number; storeId?: number },
   now = Date.now(),
 ): Promise<boolean> {
   let ingredient: IngredientRow | null = null
@@ -322,15 +326,18 @@ export async function addItem(
     .bind(listId, ingredient?.id ?? null, name)
     .first<ItemRow>()
   if (existing) {
-    if (existing.checked_at != null) await db.batch(uncheckStatements(db, existing.id))
+    const stmts = existing.checked_at != null ? uncheckStatements(db, existing.id) : []
+    if (input.storeId !== undefined)
+      stmts.push(db.prepare('UPDATE shopping_items SET store_id = ?2 WHERE id = ?1').bind(existing.id, input.storeId))
+    if (stmts.length) await db.batch(stmts)
     return true
   }
 
   await db
     .prepare(
       `INSERT INTO shopping_items
-         (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, source, manual_rank, created_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', ?8, ?9, ?10)`,
+         (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, source, manual_rank, created_at, store_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '[]', ?8, ?9, ?10, ?11)`,
     )
     .bind(
       listId,
@@ -343,6 +350,7 @@ export async function addItem(
       ingredient?.is_staple ? 'staple' : 'manual',
       await nextRank(db, listId),
       now,
+      input.storeId ?? null,
     )
     .run()
   return true
@@ -399,15 +407,54 @@ export async function setIngredientStore(
   ingredientId: number,
   storeId: number | null,
 ): Promise<PinnedIngredient | 'no-store' | null> {
-  if (storeId !== null) {
-    const store = await db.prepare('SELECT 1 AS x FROM stores WHERE id = ?1').bind(storeId).first()
-    if (!store) return 'no-store'
-  }
+  const stores = await listStores(db)
+  if (storeId !== null && !stores.some((s) => s.id === storeId)) return 'no-store'
   const row = await db
     .prepare('UPDATE ingredients SET store_id = ?2 WHERE id = ?1 RETURNING *')
-    .bind(ingredientId, storeId)
+    .bind(ingredientId, storeId === itemStoreId(null, null, stores) ? null : storeId)
     .first<IngredientRow>()
   return row && toIngredient(row)
+}
+
+// Moves items to a store. With `remember`, an item with an ingredient moves
+// for good: the pin is set (or cleared, for the default store) and the item
+// loses its own store for the week. A checked item that changes store is
+// unchecked, since it hasn't been bought at the new one. Returns
+// 'no-store' for a store that isn't shown, and null when an item isn't on
+// this week's list.
+export async function setItemStores(
+  db: D1Database,
+  weekId: string,
+  input: { items: Array<{ id: number; storeId: number }>; remember: boolean },
+): Promise<'ok' | 'no-store' | null> {
+  const stores = await listStores(db)
+  if (input.items.some((m) => !stores.some((s) => s.id === m.storeId))) return 'no-store'
+  const defaultId = itemStoreId(null, null, stores)
+  const { results } = await db
+    .prepare(
+      `${ITEM_SELECT} JOIN shopping_lists l ON l.id = si.list_id
+       WHERE l.week_id = ?1 AND si.id IN (SELECT value FROM json_each(?2))`,
+    )
+    .bind(weekId, JSON.stringify(input.items.map((m) => m.id)))
+    .all<ItemRow>()
+  if (results.length !== new Set(input.items.map((m) => m.id)).size) return null
+  const stmts: D1PreparedStatement[] = []
+  for (const { id, storeId } of input.items) {
+    const item = results.find((r) => r.id === id)!
+    if (input.remember && item.ingredient_id != null) {
+      stmts.push(
+        db.prepare('UPDATE ingredients SET store_id = ?2 WHERE id = ?1').bind(item.ingredient_id, storeId === defaultId ? null : storeId),
+        db.prepare('UPDATE shopping_items SET store_id = NULL WHERE id = ?1').bind(id),
+      )
+    } else {
+      const usual = itemStoreId(null, item.pin_store_id, stores)
+      stmts.push(db.prepare('UPDATE shopping_items SET store_id = ?2 WHERE id = ?1').bind(id, storeId === usual ? null : storeId))
+    }
+    if (item.checked_at != null && itemStoreId(item.store_id, item.pin_store_id, stores) !== storeId)
+      stmts.push(...uncheckStatements(db, id))
+  }
+  await db.batch(stmts)
+  return 'ok'
 }
 
 export async function listStorePins(db: D1Database): Promise<Array<{ ingredientId: number; storeId: number }>> {

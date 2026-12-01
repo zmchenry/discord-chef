@@ -292,6 +292,7 @@ export const storeSchema = z.object({
   // Section names in walking order.
   sectionOrder: z.array(z.string()),
   isDefault: z.boolean(),
+  searchUrl: z.string().nullable().default(null),
 })
 export type Store = z.infer<typeof storeSchema>
 

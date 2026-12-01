@@ -86,6 +86,7 @@ interface StoreRow {
   name: string
   section_order: string
   is_default: number
+  search_url: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -142,6 +143,7 @@ const toStore = (r: StoreRow): Store => ({
   name: r.name,
   sectionOrder: parseStringArray(r.section_order),
   isDefault: r.is_default === 1,
+  searchUrl: r.search_url,
 })
 
 // LIKE pattern for a user-typed substring, with % _ and \ escaped. Every LIKE
@@ -463,7 +465,7 @@ export async function searchIngredients(db: D1Database, q: string | undefined, l
 
 export async function listStores(db: D1Database): Promise<Store[]> {
   const { results } = await db
-    .prepare('SELECT id, name, section_order, is_default FROM stores ORDER BY is_default DESC, name')
+    .prepare('SELECT id, name, section_order, is_default, search_url FROM stores WHERE hidden = 0 ORDER BY is_default DESC, name')
     .all<StoreRow>()
   return results.map(toStore)
 }

@@ -110,12 +110,13 @@ export async function estimatePrices(
   try {
     const db = env.DB
     const [storeRes, missingRes] = await db.batch([
-      db.prepare('SELECT id, name FROM stores ORDER BY id'),
+      db.prepare('SELECT id, name FROM stores WHERE hidden = 0 ORDER BY id'),
       db
         .prepare(
           `SELECT i.id, i.name FROM ingredients i
            WHERE i.id IN (SELECT value FROM json_each(?1))
-             AND (SELECT count(*) FROM ingredient_prices p WHERE p.ingredient_id = i.id) < (SELECT count(*) FROM stores)
+             AND (SELECT count(*) FROM ingredient_prices p JOIN stores s ON s.id = p.store_id AND s.hidden = 0 WHERE p.ingredient_id = i.id)
+               < (SELECT count(*) FROM stores WHERE hidden = 0)
            ORDER BY i.id`,
         )
         .bind(JSON.stringify(ids)),

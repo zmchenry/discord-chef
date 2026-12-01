@@ -13,7 +13,7 @@ import {
 
 // An item as the app shows it. `amount` is the display text ("2 lb",
 // "1 cup + 2 tbsp"), null when no recipe gave a quantity. `storeId` is the
-// ingredient's store pin: null when it can be bought at any store.
+// store it's bought at this week (itemStoreId in shared/shopping/store.ts).
 export const shoppingItemViewSchema = shoppingItemSchema.extend({
   amount: z.string().nullable(),
   storeId: z.number().int().nullable(),
@@ -56,11 +56,9 @@ export const shoppingListViewSchema = shoppingListSchema.extend({
 export type ShoppingListView = z.infer<typeof shoppingListViewSchema>
 
 // GET /api/weeks/:start/shopping, and the body of every list-level write.
-// `lists` is empty before the first generate; one list (trip null) or two
-// (weekend then midweek) after.
+// `lists` is empty before the first generate and has one list after.
 export const shoppingWeekResponseSchema = z.object({
   weekId: isoDateSchema,
-  twoTrips: z.boolean(),
   lists: z.array(shoppingListViewSchema),
   // Titles of the recipes named in items' recipeIds.
   recipes: z.record(z.string(), z.string()),
@@ -69,12 +67,18 @@ export const shoppingWeekResponseSchema = z.object({
 })
 export type ShoppingWeekResponse = z.infer<typeof shoppingWeekResponseSchema>
 
-// POST /api/weeks/:start/shopping/generate. twoTrips absent keeps the
-// current split.
-export const generateShoppingInputSchema = z.object({
-  twoTrips: z.boolean().optional(),
-})
+// POST /api/weeks/:start/shopping/generate.
+export const generateShoppingInputSchema = z.object({})
 export type GenerateShoppingInput = z.infer<typeof generateShoppingInputSchema>
+
+// PUT /api/weeks/:start/shopping/stores -> ShoppingWeekResponse. With
+// `remember`, an item with an ingredient moves for every week (the pin);
+// without, only this week's list changes.
+export const itemStoresInputSchema = z.object({
+  items: z.array(z.object({ id: z.number().int(), storeId: z.number().int() })).min(1).max(300),
+  remember: z.boolean(),
+})
+export type ItemStoresInput = z.infer<typeof itemStoresInputSchema>
 
 // PATCH /api/shopping/items/:id -> ShoppingItemView. `quantity` is free
 // text ("2 lb") and replaces the generated amount.
@@ -92,6 +96,7 @@ export const addShoppingItemSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
     ingredientId: z.number().int().optional(),
+    storeId: z.number().int().optional(),
   })
   .refine((b) => (b.name === undefined) !== (b.ingredientId === undefined), {
     message: 'send exactly one of name or ingredientId',

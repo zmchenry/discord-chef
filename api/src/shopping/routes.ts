@@ -8,6 +8,7 @@ import {
   generateShoppingInputSchema,
   ingredientPricesInputSchema,
   ingredientStoreInputSchema,
+  itemStoresInputSchema,
   shoppingItemPatchSchema,
   shoppingListUpdateSchema,
   storeSectionsSchema,
@@ -28,6 +29,7 @@ import {
   patchItem,
   putSections,
   setIngredientStore,
+  setItemStores,
   updateList,
 } from './db'
 import { estimateWeekPrices, setManualPrices, waitUntilFor } from './prices'
@@ -64,7 +66,16 @@ async function rebuildIfStale(c: Context<AppEnv>, weekId: string): Promise<void>
 shopping.post('/weeks/:start/shopping/generate', requireSession, validJson(generateShoppingInputSchema), async (c) => {
   const weekId = c.req.param('start')
   if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
-  await buildListForWeek(c.env, weekId, { ...c.req.valid('json'), waitUntil: waitUntilFor(c) })
+  await buildListForWeek(c.env, weekId, { waitUntil: waitUntilFor(c) })
+  return c.json(await getShoppingWeek(c.env.DB, weekId))
+})
+
+shopping.put('/weeks/:start/shopping/stores', requireSession, validJson(itemStoresInputSchema), async (c) => {
+  const weekId = c.req.param('start')
+  if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
+  const result = await setItemStores(c.env.DB, weekId, c.req.valid('json'))
+  if (result === 'no-store') return invalid(c, [{ path: ['items'], message: 'unknown store' }])
+  if (!result) return notFound(c)
   return c.json(await getShoppingWeek(c.env.DB, weekId))
 })
 

@@ -27,7 +27,7 @@ afterEach(async () => {
 })
 
 const WEEK = '2026-11-22'
-const STORES = ['Walmart', 'Publix', 'Aldi']
+const STORES = ['Walmart', 'Publix']
 
 function mockClaude(status = 200) {
   const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -76,10 +76,10 @@ it('inserts estimates, leaves manual prices alone, and is a no-op with no key or
 
   const fetchMock = mockClaude()
   const written = await estimatePrices(keyed, Object.values(ids))
-  expect(written).toHaveLength(5) // 2 ingredients x 3 stores, minus the manual one
+  expect(written).toHaveLength(3) // 2 ingredients x 2 shown stores, minus the manual one
   expect(written.every((p) => p.source === 'estimate')).toBe(true)
   const rows = await priceRows()
-  expect(rows).toHaveLength(6)
+  expect(rows).toHaveLength(4)
   expect(rows.find((r) => r.ingredient_id === ids['ground beef'] && r.store_id === walmart)).toMatchObject({ cents: 499, source: 'manual' })
 
   // One structured-output request at low effort, no forced tool.
@@ -113,10 +113,10 @@ it('refreshes a week’s prices, which feed the store totals and the planner cos
 
   mockClaude()
   const refreshed = await json<PriceRefreshResponse>(keyed, devRequest('POST', '/api/prices/refresh', { weekId: WEEK }))
-  expect(refreshed).toEqual({ weekId: WEEK, estimated: 6 })
+  expect(refreshed).toEqual({ weekId: WEEK, estimated: 4 })
 
   const after = await json<ShoppingWeekResponse>(env, devRequest('GET', `/api/weeks/${WEEK}/shopping`))
-  expect(after.lists[0].totals.map((t) => t.cents).sort()).toEqual([200, 220, 240])
+  expect(after.lists[0].totals.map((t) => t.cents).sort()).toEqual([200, 220])
 
   // Cheapest store per ingredient, each once: 100 + 100.
   const week = await json<WeekView>(env, devRequest('GET', `/api/weeks/${WEEK}`))

@@ -61,7 +61,6 @@ it('generates, checks, and keeps checks, manual items and order across regenerat
   await plan(5, quesadillas.id)
 
   let week = await generate()
-  expect(week.twoTrips).toBe(false)
   expect(week.lists).toHaveLength(1)
   let items = byName(week)
   expect(items['shredded cheese'].amount).toBe('1 cup + 2 tbsp')
@@ -100,22 +99,19 @@ it('generates, checks, and keeps checks, manual items and order across regenerat
   expect(items['shredded cheese']).toMatchObject({ id: cheeseId, amount: '1 cup + 2 tbsp' })
   expect(items['shredded cheese'].checkedAt).not.toBeNull()
 
-  // Two trips: the perishable cilantro for Monday stays weekend; nothing is
-  // perishable for Friday only, so midweek is empty. Checks and manual items
-  // carry over.
-  week = await generate({ twoTrips: true })
-  expect(week.lists.map((l) => l.trip)).toEqual(['weekend', 'midweek'])
-  expect(week.lists[0].id).toBe(listId)
-  items = byName(week)
-  expect(items['shredded cheese'].checkedAt).not.toBeNull()
-  expect(items['paper towels'].trip).toBe('weekend')
-
-  await testDb.db.prepare(`UPDATE ingredients SET perishable = 1 WHERE name = 'tortillas'`).run()
+  // A week left with two trips from before the store split folds into one
+  // list, keeping what's in the cart and the hand-added items.
+  const midweek = await testDb.db
+    .prepare(`INSERT INTO shopping_lists (week_id, trip, store_id, created_at) VALUES (?1, 'midweek', 1, 0) RETURNING id`)
+    .bind(WEEK)
+    .first<number>('id')
+  await testDb.db.prepare(`UPDATE shopping_lists SET trip = 'weekend' WHERE id = ?1`).bind(listId).run()
+  await testDb.db.prepare('UPDATE shopping_items SET list_id = ?2 WHERE id IN (?1, ?3)').bind(cheeseId, midweek, items['paper towels'].id).run()
   week = await generate()
-  expect(byName(week).tortillas.trip).toBe('midweek')
-
-  // Back to one list.
-  week = await generate({ twoTrips: false })
   expect(week.lists).toHaveLength(1)
-  expect(Object.keys(byName(week)).sort()).toEqual(['cilantro', 'ground beef', 'paper towels', 'shredded cheese', 'tortillas'])
+  expect(week.lists[0]).toMatchObject({ id: listId, trip: null })
+  items = byName(week)
+  expect(Object.keys(items).sort()).toEqual(['cilantro', 'ground beef', 'paper towels', 'shredded cheese', 'tortillas'])
+  expect(items['shredded cheese']).toMatchObject({ id: cheeseId })
+  expect(items['shredded cheese'].checkedAt).not.toBeNull()
 })
