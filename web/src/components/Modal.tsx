@@ -333,7 +333,7 @@ function StepHeader({
             </span>
           );
           return (
-            <li key={s.id} className={cx("flex min-w-0 justify-center", "flex-1", compact && current && "max-sm:flex-[2_1_0%]")}>
+            <li key={s.id} className={cx("flex min-w-0 justify-center", "flex-1", compact && current && "max-sm:flex-[3_1_0%]")}>
               {done ? (
                 <button
                   type="button"

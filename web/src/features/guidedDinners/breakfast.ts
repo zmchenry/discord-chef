@@ -36,9 +36,9 @@ export function optionNote({ option, usedOn }: DayOption): string {
   return usedOn || !time ? when : `${time} · ${when}`;
 }
 
-export function outReason(day: WeekDay, outDays: number[]): string {
+export function outReason(day: WeekDay, outDays: number[]): string | null {
   const calendar = day.constraints.find((c) => c.kind === "eat_out" && c.meals.includes("breakfast"));
   if (calendar) return calendar.reason;
   if (outDays.includes(day.weekday)) return `Usually out on ${WEEKDAY_LONG[day.weekday]}`;
-  return "Eating out";
+  return null;
 }

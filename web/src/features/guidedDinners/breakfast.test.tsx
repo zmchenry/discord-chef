@@ -76,7 +76,7 @@ describe("breakfast labels", () => {
   it("explains an out morning by the calendar, then the usual days", () => {
     expect(outReason(week([], true).days[3]!, [])).toBe("Brunch with the Parkers");
     expect(outReason(week([]).days[3]!, [3])).toBe("Usually out on Wednesday");
-    expect(outReason(week([]).days[4]!, [3])).toBe("Eating out");
+    expect(outReason(week([]).days[4]!, [3])).toBeNull();
   });
 });
 
