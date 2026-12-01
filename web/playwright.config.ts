@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = Number(process.env.E2E_PORT ?? 4173);
+
 // Smoke tests at Pixel 7 size against `vite preview` (the production build),
 // with every /api request answered by page.route() mocks in e2e/mockApi.ts.
 // No Worker or D1 is involved, so this runs anywhere `npm run build` does.
@@ -16,7 +18,7 @@ export default defineConfig({
   workers: 1,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: `http://localhost:${port}`,
     trace: "off",
     // Service worker registration in the production build would intercept
     // requests and hide them from page.route().
@@ -24,8 +26,8 @@ export default defineConfig({
   },
   projects: [{ name: "pixel-7", use: { ...devices["Pixel 7"] } }],
   webServer: {
-    command: "npm run preview -- --port 4173 --strictPort",
-    url: "http://localhost:4173",
+    command: `npm run preview -- --port ${port} --strictPort`,
+    url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
   },
 });
