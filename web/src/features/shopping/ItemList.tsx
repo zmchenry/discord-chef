@@ -1,4 +1,4 @@
-import { Check, GripVertical, PackageX, Trash2 } from "lucide-react";
+import { Ban, Check, GripVertical, PackageX, Trash2 } from "lucide-react";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { displayIngredientName } from "../../../../shared/normalize";
@@ -25,6 +25,7 @@ interface ListProps {
   onPin: (item: Row, storeId: number | null) => void;
   // Pantry: the ingredient is out again, so it shows up next time.
   onUsedUp?: (item: Row) => void;
+  onSkip?: (item: Row) => void;
 }
 
 type RowsProps = Omit<ListProps, "groups"> & { items: Row[] };
@@ -82,8 +83,9 @@ export function AlsoAt({ store, cents, ...rest }: RowsProps & { store: Store; ce
 function forText(item: Row, recipes: Record<string, string>): string | null {
   if (item.source === "staple") return "Staple";
   const names = item.recipeIds.map((id) => recipes[id]).filter(Boolean);
-  if (names.length > 2) return `${names.length} recipes`;
-  return names.length ? names.join(", ") : null;
+  const from = names.length > 2 ? `${names.length} recipes` : names.join(", ");
+  const swap = item.replaces.length ? `for ${item.replaces.join(", ")}` : "";
+  return [swap, from].filter(Boolean).join(" · ") || null;
 }
 
 // The rank that puts `item` at `index` among `order` (which excludes it).
@@ -95,14 +97,23 @@ function rankAt(order: Row[], index: number): number {
   return (rank(index - 1) + rank(index)) / 2;
 }
 
-function rowMenu(item: Row, stores: Store[], onPin: RowsProps["onPin"], onRemove: RowsProps["onRemove"], onUsedUp?: RowsProps["onUsedUp"]): MenuItem[] {
+function rowMenu(
+  item: Row,
+  stores: Store[],
+  onPin: RowsProps["onPin"],
+  onRemove: RowsProps["onRemove"],
+  onUsedUp?: RowsProps["onUsedUp"],
+  onSkip?: RowsProps["onSkip"],
+): MenuItem[] {
   const menu: MenuItem[] = item.ingredientId != null ? storeMenuItems(stores, item.storeId, (s) => onPin(item, s)) : [];
   if (onUsedUp && item.onHand) menu.push({ label: "Used it up", hint: "Goes on the list next time", icon: PackageX, onSelect: () => onUsedUp(item) });
+  if (onSkip && item.source === "generated" && !item.replaces.length && !item.checked)
+    menu.push({ label: "Skip this week", hint: "Off the list until the week's review says otherwise", icon: Ban, onSelect: () => onSkip(item) });
   if (item.source !== "generated") menu.push({ label: "Remove from list", icon: Trash2, destructive: true, onSelect: () => onRemove(item) });
   return menu;
 }
 
-function Rows({ items, recipes, stores, reorder, onCheck, onRemove, onMove, onPin, onUsedUp }: RowsProps) {
+function Rows({ items, recipes, stores, reorder, onCheck, onRemove, onMove, onPin, onUsedUp, onSkip }: RowsProps) {
   const listRef = useRef<HTMLUListElement>(null);
   // While dragging: the item, how far it has moved, the slot it would land in.
   const [drag, setDrag] = useState<{ id: number; startY: number; dy: number; mids: number[]; from: number; to: number } | null>(
@@ -165,7 +176,7 @@ function Rows({ items, recipes, stores, reorder, onCheck, onRemove, onMove, onPi
         const dragging = drag?.id === item.id;
         const canMove = reorder && !item.checked;
         const pin = item.storeId != null ? stores.find((s) => s.id === item.storeId) : undefined;
-        const menu = reorder || item.id < 0 ? [] : rowMenu(item, stores, onPin, onRemove, onUsedUp);
+        const menu = reorder || item.id < 0 ? [] : rowMenu(item, stores, onPin, onRemove, onUsedUp, onSkip);
         return (
           <li
             key={item.id}
@@ -200,7 +211,14 @@ function Rows({ items, recipes, stores, reorder, onCheck, onRemove, onMove, onPi
                 >
                   {displayIngredientName(item.name)}
                 </span>
-                {sub && <span className={cx("line-clamp-2 text-[13px] text-muted", item.checked && "opacity-70")}>{sub}</span>}
+                {sub && (
+                  <span className={cx("line-clamp-2 text-[13px] text-muted", item.checked && "opacity-70")}>
+                    {item.replaces.length > 0 && (
+                      <span className="mr-1 rounded-full bg-tint-green px-1.5 py-px text-[11px] font-bold text-tint-green-ink">swap</span>
+                    )}
+                    {sub}
+                  </span>
+                )}
               </span>
               {(item.amount || pin) && (
                 <span className={cx("grid shrink-0 justify-items-end gap-1", item.checked && "opacity-70")}>

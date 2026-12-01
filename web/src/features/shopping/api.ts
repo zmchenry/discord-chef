@@ -47,6 +47,8 @@ export const shoppingApi = {
   deleteItem: (id: number) => send(shoppingWeekResponseSchema, `/shopping/items/${id}`, "DELETE"),
   addItem: (listId: number, input: AddShoppingItem) =>
     send(shoppingWeekResponseSchema, `/shopping/lists/${listId}/items`, "POST", input),
+  addRecipe: (listId: number, recipeId: string) =>
+    send(shoppingWeekResponseSchema, `/shopping/lists/${listId}/recipes/${encodeURIComponent(recipeId)}`, "POST", {}),
   updateList: (listId: number, update: ShoppingListUpdate) =>
     send(shoppingWeekResponseSchema, `/shopping/lists/${listId}`, "PUT", update),
   staples: (signal?: AbortSignal) => send(stapleListResponseSchema, "/staples", "GET", undefined, signal).then((r) => r.staples),

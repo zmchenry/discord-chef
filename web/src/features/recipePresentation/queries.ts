@@ -1,7 +1,6 @@
 import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 
-import type { OrganizeProposal, StructuredIngredient } from "../../../../shared/recipePresentation";
-import { formatPart } from "../../../../shared/shopping/aggregate";
+import type { OrganizeProposal } from "../../../../shared/recipePresentation";
 import { defaultShoppingWeek } from "../../../../shared/shopping/week";
 import { keys } from "../../lib/queries";
 import { shoppingApi } from "../shopping/api";
@@ -35,32 +34,21 @@ export function useOrganizing(id: string): boolean {
   return pending.includes(id);
 }
 
-// What a shopping-list line says for an ingredient: "2 lb ground beef".
-function shoppingLine(i: StructuredIngredient): string {
-  const name = i.ingredientName ?? i.rawText;
-  return i.quantity !== null ? `${formatPart({ quantity: i.quantity, unit: i.unit })} ${name}` : name;
-}
 
-// Adds every ingredient to this week's shopping list (the first list when
-// the week has two trips), building the list first if there is none. The
-// add-item API skips what is already on it.
+// Adds the recipe's ingredients to this week's shopping list (the first list
+// when the week has two trips), building the list first if there is none.
 export function useAddToGroceries() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (ingredients: StructuredIngredient[]) => {
+    mutationFn: async (recipeId: string) => {
       const weekId = defaultShoppingWeek(new Date());
       let week = await shoppingApi.week(weekId);
       if (!week.lists.length) week = await shoppingApi.generate(weekId);
       const list = week.lists[0];
       if (!list) throw new Error("This week has no shopping list yet.");
-      for (const i of ingredients) {
-        week = await shoppingApi.addItem(
-          list.id,
-          i.ingredientId !== null && i.quantity === null ? { ingredientId: i.ingredientId } : { name: shoppingLine(i).slice(0, 100) },
-        );
-      }
+      week = await shoppingApi.addRecipe(list.id, recipeId);
       qc.setQueryData(shoppingKey(weekId), week);
-      return { weekId, count: ingredients.length };
+      return { weekId };
     },
   });
 }

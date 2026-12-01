@@ -32,14 +32,16 @@ export function AlreadyHave({ items, onNeed }: { items: ShoppingItemView[]; onNe
       </button>
       {open && (
         <div id={bodyId} className="grid gap-1.5">
-          <p className="m-0 px-1 text-[13px] text-muted">On hand at home, so not counted. Out of something? Put it back.</p>
+          <p className="m-0 px-1 text-[13px] text-muted">At home already, so not counted. Out of something? Put it back.</p>
           <Card className="overflow-hidden">
             <ul className="m-0 list-none p-0">
               {items.map((item) => (
                 <li key={item.id} className="flex min-h-14 items-center gap-3 border-b border-border py-1.5 pl-3.5 pr-2 last:border-b-0">
                   <span className="grid min-w-0 flex-1 leading-tight">
                     <span className="font-bold text-muted">{displayIngredientName(item.name)}</span>
-                    {item.amount && <span className="text-[13px] tabular-nums text-muted">{item.amount}</span>}
+                    <span className="text-[13px] tabular-nums text-muted">
+                      {[item.haveThisWeek ? "Have this week" : "Always on hand", item.amount].filter(Boolean).join(" · ")}
+                    </span>
                   </span>
                   <button
                     type="button"

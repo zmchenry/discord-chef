@@ -43,8 +43,8 @@ export function IngredientsSection({
         <h2 id="ingredients-title" className="m-0 font-body text-2xl font-bold">
           Ingredients
         </h2>
-        {live && ingredients.length > 0 && (
-          <Button variant="secondary" className="px-3 text-sm" disabled={add.isPending} onClick={() => add.mutate(ingredients)}>
+        {live && recipeId && ingredients.length > 0 && (
+          <Button variant="secondary" className="px-3 text-sm" disabled={add.isPending} onClick={() => add.mutate(recipeId)}>
             <Plus size={16} aria-hidden="true" />
             {add.isPending ? "Adding…" : "Add to groceries"}
           </Button>

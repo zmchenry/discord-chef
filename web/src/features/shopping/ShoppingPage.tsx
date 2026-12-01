@@ -1,15 +1,17 @@
 import { ArrowDownUp, ChevronLeft, ChevronRight, ReceiptText, RefreshCw, Split, Tag } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import type { ShoppingSort } from "../../../../shared/schema";
-import type { ShoppingListView, ShoppingWeekResponse } from "../../../../shared/shopping";
+import type { ShoppingItemView, ShoppingListView, ShoppingWeekResponse } from "../../../../shared/shopping";
+import { itemKey } from "../../../../shared/shopping/aggregate";
 import { splitAlreadyHave } from "../../../../shared/shopping/pantry";
 import { sortItems } from "../../../../shared/shopping/sort";
 import { groupByStore } from "../../../../shared/shopping/store";
 import { addDays, defaultShoppingWeek, formatWeekRange } from "../../../../shared/shopping/week";
 import { OverflowMenu, type MenuItem } from "../../components/OverflowMenu";
 import { Button, Card, StateMessage } from "../../components/ui";
+import { useChoose } from "../groceryReview/api";
 import { AlreadyHave } from "../pantry/AlreadyHave";
 import { useSetPantry } from "../pantry/api";
 import { cx } from "../../lib/cx";
@@ -220,6 +222,8 @@ function WeekLists({
   const remove = useDeleteItem(week.weekId);
   const pin = usePinIngredient(week.weekId);
   const pantry = useSetPantry();
+  const choose = useChoose(week.weekId);
+  const chooseFor = (item: ShoppingItemView, choice: "get" | "skip") => choose.mutate([{ key: itemKey(item.ingredientId, item.name), choice }]);
 
   // Items already in the pantry sit in a collapsed group at the end, out of the counts.
   const { toBuy, have } = useMemo(() => splitAlreadyHave(list.items), [list.items]);
@@ -246,6 +250,7 @@ function WeekLists({
     onPin: (item: Row, storeId: number | null) =>
       item.ingredientId != null && pin.mutate({ ingredientId: item.ingredientId, storeId }),
     onUsedUp: (item: Row) => item.ingredientId != null && pantry.mutate({ ingredientId: item.ingredientId, onHand: false }),
+    onSkip: (item: Row) => chooseFor(item, "skip"),
   };
   const done = rows.filter((r) => r.checked).length;
   const recipeCount = new Set(rows.flatMap((r) => r.recipeIds)).size;
@@ -313,8 +318,23 @@ function WeekLists({
           {also.map((a) => (
             <AlsoAt key={a.store.id} store={a.store} cents={a.cents} items={a.items} {...rowProps} />
           ))}
-          <AlreadyHave items={have} onNeed={(item) => item.ingredientId != null && pantry.mutate({ ingredientId: item.ingredientId, onHand: false })} />
+          <AlreadyHave
+            items={have}
+            onNeed={(item) =>
+              item.haveThisWeek
+                ? chooseFor(item, "get")
+                : item.ingredientId != null && pantry.mutate({ ingredientId: item.ingredientId, onHand: false })
+            }
+          />
         </>
+      )}
+      {week.skipped.length > 0 && (
+        <p className="m-0 px-1 text-sm text-muted">
+          Skipped this week: {week.skipped.join(", ")}.{" "}
+          <Link to={`/week?week=${week.weekId}&review=1`} className="inline-flex min-h-11 items-center font-bold text-accent">
+            Change
+          </Link>
+        </p>
       )}
     </div>
   );
