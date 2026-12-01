@@ -19,6 +19,7 @@ import { PantryPage } from "./features/pantry/PantryPage";
 import { CalendarPage } from "./features/planning/CalendarPage";
 import { ThemesPage } from "./features/planning/ThemesPage";
 import { WeekPage } from "./features/planning/WeekPage";
+import { TodayPage } from "./features/today/TodayPage";
 import { MorePage } from "./pages/MorePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { ShoppingPage } from "./features/shopping/ShoppingPage";
@@ -45,7 +46,8 @@ export default function App() {
     <Routes>
       <Route path="recipes/:id/cook" element={<CookPage />} />
       <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/week" replace />} />
+        <Route index element={<Navigate to="/today" replace />} />
+        <Route path="today" element={<TodayPage />} />
         <Route path="week" element={<WeekPage />} />
         <Route path="week/nutrition" element={<NutritionPage />} />
         <Route path="plan/scratch" element={<ScratchPadPage />} />

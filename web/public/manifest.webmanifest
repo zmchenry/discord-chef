@@ -21,6 +21,7 @@
     "params": { "url": "url", "text": "text", "title": "title" }
   },
   "shortcuts": [
+    { "name": "Today", "url": "/today" },
     { "name": "This week", "url": "/week" },
     { "name": "Shopping list", "url": "/shop" }
   ]

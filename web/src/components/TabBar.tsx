@@ -1,13 +1,13 @@
-import { BookOpen, CalendarDays, ChefHat, Ellipsis, ShoppingBasket, type LucideIcon } from "lucide-react";
+import { BookOpen, CalendarDays, ChefHat, ShoppingBasket, Sun, type LucideIcon } from "lucide-react";
 import { NavLink } from "react-router-dom";
 
 import { cx } from "../lib/cx";
 
 const TABS: ReadonlyArray<{ to: string; label: string; icon: LucideIcon }> = [
+  { to: "/today", label: "Today", icon: Sun },
   { to: "/week", label: "Week", icon: CalendarDays },
   { to: "/recipes", label: "Recipes", icon: BookOpen },
   { to: "/shop", label: "Shop", icon: ShoppingBasket },
-  { to: "/more", label: "More", icon: Ellipsis },
 ];
 
 // Phone and tablet: fixed to the bottom, padded by the safe-area inset so it

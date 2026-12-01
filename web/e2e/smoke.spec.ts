@@ -28,13 +28,13 @@ async function smallTargets(page: Page) {
   });
 }
 
-test("opens on the week, with the four-tab bar", async ({ page }) => {
+test("opens on today, with the four-tab bar", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveURL(/\/week$/);
+  await expect(page).toHaveURL(/\/today$/);
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole("link")).toHaveText(["Week", "Recipes", "Shop", "More"]);
-  await expect(nav.getByRole("link", { name: "Week" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link")).toHaveText(["Today", "Week", "Recipes", "Shop"]);
+  await expect(nav.getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
 
   // Pinned to the bottom of the viewport.
   const box = await nav.boundingBox();
@@ -59,11 +59,12 @@ test("tabs navigate, and recipes load from the API", async ({ page }) => {
 
   await nav.getByRole("link", { name: "Shop" }).click();
   await expect(page.getByRole("heading", { name: "Shopping" })).toBeVisible();
-  await nav.getByRole("link", { name: "More" }).click();
+  await nav.getByRole("link", { name: "Today" }).click();
+  await page.getByRole("link", { name: "More" }).click();
   await expect(page.getByText("dev@example.com")).toBeVisible();
 });
 
-for (const path of ["/week", "/recipes", `/recipes/${recipe.id}`, "/recipes/new", "/shop", "/more"]) {
+for (const path of ["/today", "/week", "/recipes", `/recipes/${recipe.id}`, "/recipes/new", "/shop", "/more"]) {
   test(`touch targets are at least 44px on ${path}`, async ({ page }) => {
     await page.goto(path);
     await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();

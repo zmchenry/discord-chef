@@ -10,4 +10,10 @@ describe("TabBar", () => {
     expect(screen.getByRole("link", { name: "Recipes" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Week" })).not.toHaveAttribute("aria-current");
   });
+
+  it("has Today first and no More tab", () => {
+    renderAt(<TabBar />, { path: "/today" });
+    expect(screen.getAllByRole("link").map((l) => l.textContent)).toEqual(["Today", "Week", "Recipes", "Shop"]);
+    expect(screen.getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+  });
 });
