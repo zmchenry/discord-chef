@@ -15,12 +15,13 @@ export function slotLabel(week: WeekView, slot: WeekSlot | undefined, leftoversF
   return slotTitle(slot);
 }
 
-// The first day without a dinner; with every dinner set, B & L if any
-// breakfast or lunch is open, else the review.
+// The first day without a dinner; with every dinner set, the first of
+// breakfasts and lunches with an open day, else the review.
 export function firstOpenStep(week: WeekView): number {
   const i = week.days.findIndex((d) => !week.slots.some((s) => s.date === d.date && s.meal === "dinner"));
   if (i >= 0) return i;
-  return week.slots.filter((s) => s.meal !== "dinner").length < 14 ? 7 : 8;
+  const count = (meal: string) => week.slots.filter((s) => s.meal === meal).length;
+  return count("breakfast") < 7 ? 7 : count("lunch") < 7 ? 8 : 9;
 }
 
 export function startStep(week: WeekView, startDate?: string): number {

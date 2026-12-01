@@ -27,6 +27,8 @@ const PLANNED_STATUS: Record<SlotKind, MealStatus> = {
   skip: "skipped",
 };
 
+export const plannedOut = (row: LogRow) => row.answer === "planned" && row.slot?.kind === "eat_out";
+
 export const rateable = (row: LogRow) => row.meal === "dinner" && row.answer === "planned" && row.slot?.kind === "recipe";
 
 export function initialRows(slots: WeekSlot[], entries: HistoryEntryWire[], date: string): LogRow[] {
@@ -61,6 +63,7 @@ export function logPlan(date: string, rows: LogRow[], extra: string, saved: Set<
       if (!row.slot) continue;
       const status = PLANNED_STATUS[row.slot.kind];
       history.push({ date, meal: row.meal, status, ...(rateable(row) ? { rating: row.rating } : {}) });
+      if (plannedOut(row) && text) food.push({ key: foodKey(row.meal, text), text, meal: row.meal });
       continue;
     }
     history.push(

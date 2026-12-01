@@ -80,6 +80,14 @@ describe("logPlan", () => {
     expect(plan.ok && plan.history.map((h) => h.status)).toEqual(["eaten", "ate_out", "skipped"]);
   });
 
+  it("parses what was had on a planned-out breakfast left on Planned", () => {
+    const plan = logPlan(WED, rows({ breakfast: { slot: slot("breakfast", "eat_out"), text: "Dunkin: shaken espresso, Wake-Up Wrap" } }), "", new Set());
+    expect(plan.ok && plan.history[0]).toEqual({ date: WED, meal: "breakfast", status: "ate_out" });
+    expect(plan.ok && plan.food).toEqual([
+      { key: "breakfast|Dunkin: shaken espresso, Wake-Up Wrap", text: "Dunkin: shaken espresso, Wake-Up Wrap", meal: "breakfast" },
+    ]);
+  });
+
   it("writes nothing for a meal with nothing planned left as is", () => {
     const plan = logPlan(WED, rows({ breakfast: { slot: undefined } }), "", new Set());
     expect(plan.ok && plan.history.map((h) => h.meal)).toEqual(["lunch", "dinner"]);

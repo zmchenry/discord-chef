@@ -1,6 +1,6 @@
-import { RefreshCw } from "lucide-react";
+import { Shuffle } from "lucide-react";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import type { Meal } from "../../../../shared/schema";
 import { WEEKDAY_LONG, WEEKDAY_SHORT, type WeekDay, type WeekView } from "../../../../shared/planningApi";
@@ -10,13 +10,15 @@ import { StateMessage } from "../../components/ui";
 import { money, shortDate } from "../planning/format";
 import { useSlotMutation, useWeek } from "../planning/queries";
 import { SlotSheet } from "../planning/SlotSheet";
-import { useFillBreakfastLunch, useLastFill } from "./api";
+import { useBreakfastLunchSettings, useBreakfastOptions, useFillBreakfastLunch, useLastFill } from "./api";
+import { BreakfastDaySheet } from "./BreakfastDaySheet";
+import { BreakfastStep } from "./BreakfastStep";
 import { DayStep } from "./DayStep";
 import { startStep } from "./logic";
 import { MealGrid } from "./MealGrid";
 
 // "Plan dinners": a step per day (Sun to Sat) to pick dinners by hand, then
-// breakfasts and lunches filled by the household rules, then a review.
+// breakfasts and lunches filled by the household rules, a step each, then a review.
 // Every pick is saved as it's made, so closing midway keeps progress, and it
 // reopens at the first day without a dinner.
 export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string; startDate?: string; onClose: () => void }) {
@@ -26,15 +28,18 @@ export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string
   const lastFill = useLastFill(weekId).data ?? null;
   const navigate = useNavigate();
   const [editing, setEditing] = useState<{ date: string; meal: Meal } | null>(null);
+  const [breakfastDay, setBreakfastDay] = useState<string | null>(null);
+  const breakfastOptions = useBreakfastOptions(weekId).data;
+  const outDays = useBreakfastLunchSettings().data?.outDays ?? [];
   // Decided once when the flow opens.
   const [initialStep] = useState(() => (week ? startStep(week, startDate) : 0));
 
-  // Fill breakfasts and lunches the first time the B & L step shows.
+  // Fill breakfasts and lunches the first time the breakfast step shows.
   const filledOnce = useRef(false);
   const onBL = () => {
     if (filledOnce.current) return;
     filledOnce.current = true;
-    fill.mutate(false);
+    fill.mutate({});
   };
 
   if (!week) return null;
@@ -61,21 +66,41 @@ export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string
   const steps: ModalStep[] = [
     ...daySteps,
     {
-      id: "bl",
-      label: "B & L",
-      title: "Breakfasts and lunches",
-      description: "Breakfasts from your rotation; lunches are leftovers or a staple. Tap one to change it.",
-      additional: [{ label: "Refill", icon: RefreshCw, onClick: async () => void (await fill.mutateAsync(true)) }],
+      id: "breakfast",
+      label: "Breakfast",
+      title: "Breakfasts",
+      description: "Quick ones on weekdays, the slow ones on the weekend. Tap a name to change it.",
+      additional: [{ label: "Shuffle", icon: Shuffle, onClick: async () => void (await fill.mutateAsync({ shuffle: true })) }],
       render: () => (
-        <BreakfastLunchBody
-          week={week}
-          onShow={onBL}
-          busy={fill.isPending}
-          error={fill.error?.message ?? null}
-          rotationIsDefault={lastFill?.rotationIsDefault ?? false}
-          leftoversFrom={lastFill?.leftoversFrom ?? {}}
-          onOpen={(date, meal) => setEditing({ date, meal })}
-        />
+        <FillOnShow onShow={onBL}>
+          <BreakfastStep
+            week={week}
+            options={breakfastOptions}
+            outDays={outDays}
+            busy={fill.isPending}
+            error={fill.error?.message ?? (slotMutation.isError ? `Couldn't save that: ${slotMutation.error.message}` : null)}
+            onOpen={setBreakfastDay}
+            onMake={(date) => fill.mutate({ make: date })}
+            onOut={(date) => slotMutation.mutate([{ date, meal: "breakfast", set: { kind: "eat_out", recipeId: null } }])}
+          />
+        </FillOnShow>
+      ),
+    },
+    {
+      id: "lunch",
+      label: "Lunch",
+      title: "Lunches",
+      description: "Leftovers after a big dinner, otherwise a staple. Tap one to change it.",
+      render: () => (
+        <FillOnShow onShow={onBL}>
+          <LunchBody
+            week={week}
+            busy={fill.isPending}
+            error={fill.error?.message ?? null}
+            leftoversFrom={lastFill?.leftoversFrom ?? {}}
+            onOpen={(date) => setEditing({ date, meal: "lunch" })}
+          />
+        </FillOnShow>
       ),
     },
     {
@@ -100,6 +125,29 @@ export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string
           if (week.status === "draft") navigate(`/week?week=${weekId}&review=1`);
         }}
       />
+      {breakfastDay && (
+        <BreakfastDaySheet
+          week={week}
+          date={breakfastDay}
+          options={breakfastOptions}
+          onPick={(o) => {
+            slotMutation.mutate([
+              {
+                date: breakfastDay,
+                meal: "breakfast",
+                set: { kind: "recipe", recipeId: o.id },
+                recipe: { id: o.id, title: o.title, icon: o.icon, totalMinutes: o.minutes },
+              },
+            ]);
+            setBreakfastDay(null);
+          }}
+          onMore={() => {
+            setEditing({ date: breakfastDay, meal: "breakfast" });
+            setBreakfastDay(null);
+          }}
+          onClose={() => setBreakfastDay(null)}
+        />
+      )}
       {editing && (
         <SlotSheet
           weekId={weekId}
@@ -137,39 +185,31 @@ function DayDescription({ day }: { day: WeekDay }) {
   );
 }
 
-function BreakfastLunchBody({
+function FillOnShow({ onShow, children }: { onShow: () => void; children: React.ReactNode }) {
+  useEffect(onShow, [onShow]);
+  return <>{children}</>;
+}
+
+function LunchBody({
   week,
-  onShow,
   busy,
   error,
-  rotationIsDefault,
   leftoversFrom,
   onOpen,
 }: {
   week: WeekView;
-  onShow: () => void;
   busy: boolean;
   error: string | null;
-  rotationIsDefault: boolean;
   leftoversFrom: Record<string, string>;
-  onOpen: (date: string, meal: Meal) => void;
+  onOpen: (date: string) => void;
 }) {
-  useEffect(onShow, [onShow]);
   return (
     <div className="grid gap-3">
-      {rotationIsDefault && (
-        <p className="m-0 rounded-sm bg-surface-2 px-3 py-2 text-sm">
-          Using your most-made breakfasts.{" "}
-          <Link to="/more/breakfast-lunch" className="font-semibold text-primary">
-            Set your rotation
-          </Link>
-        </p>
-      )}
       {error && <p className="m-0 font-semibold text-danger">{error}</p>}
-      {busy && week.slots.every((s) => s.meal === "dinner") ? (
-        <StateMessage title="Filling breakfasts and lunches…" />
+      {busy && !week.slots.some((s) => s.meal === "lunch") ? (
+        <StateMessage title="Filling lunches…" />
       ) : (
-        <MealGrid week={week} meals={["breakfast", "lunch"]} leftoversFrom={leftoversFrom} onOpen={onOpen} />
+        <MealGrid week={week} meals={["lunch"]} leftoversFrom={leftoversFrom} onOpen={(date) => onOpen(date)} />
       )}
     </div>
   );

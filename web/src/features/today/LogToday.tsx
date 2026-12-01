@@ -9,7 +9,7 @@ import { fmt } from "../nutrition/format";
 import { useWeekNutrition } from "../nutrition/api";
 import { MEAL_LABEL, slotTitle } from "../planning/format";
 import { useSaveToday } from "./api";
-import { alreadySaved, initialRows, rateable, type Answer, type LogRow } from "./log";
+import { alreadySaved, initialRows, plannedOut, rateable, type Answer, type LogRow } from "./log";
 import { TodayHeader } from "./TodayHeader";
 import { tomorrowLine } from "./tonight";
 
@@ -120,16 +120,16 @@ function MealRow({ row, onChange }: { row: LogRow; onChange: (change: Partial<Lo
           ))}
         </div>
       </div>
-      {row.answer !== "planned" && (
+      {(row.answer !== "planned" || plannedOut(row)) && (
         <>
           <label htmlFor={textId} className="sr-only">
-            {row.answer === "out" ? `What you had out for ${label.toLowerCase()}` : `What you had for ${label.toLowerCase()} instead`}
+            {row.answer === "other" ? `What you had for ${label.toLowerCase()} instead` : `What you had out for ${label.toLowerCase()}`}
           </label>
           <input
             id={textId}
             value={row.text}
             onChange={(e) => onChange({ text: e.target.value })}
-            placeholder={row.answer === "out" ? "What did you have? (optional)" : "What did you have instead?"}
+            placeholder={row.answer === "other" ? "What did you have instead?" : "What did you have? (optional)"}
             className="block min-h-11 w-full rounded-sm border border-border bg-surface-2 px-3 py-2 text-base text-text placeholder:text-muted"
           />
         </>

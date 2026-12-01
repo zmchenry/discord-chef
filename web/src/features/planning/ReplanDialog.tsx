@@ -25,17 +25,17 @@ export function ReplanDialog({
       size="sm"
       onClose={onClose}
       title="Replan this week?"
-      description="Auto-fill picks new meals around the ones you keep, using your calendar and themes."
+      description="Auto-fill picks new dinners around the ones you keep, using your calendar and themes. Breakfasts and lunches already planned stay."
       primary={{ label: "Replan", busy: busy && keep === "mine", onClick: () => go("mine") }}
       secondary={{ label: "Cancel", onClick: onClose, disabled: busy }}
       additional={[{ label: "Keep only locked", busy: busy && keep === "locked", onClick: () => go("locked") }]}
     >
       <ul className="m-0 grid gap-1.5 pl-5 text-sm text-muted">
         <li>
-          <span className="font-semibold text-text">Replan</span> keeps everything you picked and redoes the auto picks.
+          <span className="font-semibold text-text">Replan</span> keeps the dinners you picked and redoes the auto picks.
         </li>
         <li>
-          <span className="font-semibold text-text">Keep only locked</span> redoes every meal you haven&apos;t locked.
+          <span className="font-semibold text-text">Keep only locked</span> redoes every dinner you haven&apos;t locked.
         </li>
       </ul>
     </Modal>

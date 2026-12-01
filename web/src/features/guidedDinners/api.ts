@@ -3,8 +3,10 @@ import type { z } from "zod";
 
 import {
   breakfastLunchSettingsSchema,
+  breakfastOptionsSchema,
   fillBreakfastLunchResponseSchema,
   type BreakfastLunchInput,
+  type FillBreakfastLunchInput,
   type FillBreakfastLunchResponse,
 } from "../../../../shared/guidedDinners";
 import { suggestionsResponseSchema } from "../../../../shared/planningApi";
@@ -43,11 +45,10 @@ export const guidedApi = {
     if (q.trim()) sp.set("q", q.trim());
     return request(suggestionsResponseSchema, `/weeks/${week}/suggestions?${sp}`, { signal }).then((r) => r.suggestions);
   },
-  fill: (week: string, refill = false) =>
-    request(fillBreakfastLunchResponseSchema, `/weeks/${week}/fill-breakfast-lunch`, {
-      method: "POST",
-      body: refill ? { refill } : {},
-    }),
+  fill: (week: string, body: FillBreakfastLunchInput = {}) =>
+    request(fillBreakfastLunchResponseSchema, `/weeks/${week}/fill-breakfast-lunch`, { method: "POST", body }),
+  breakfastOptions: (week: string, signal?: AbortSignal) =>
+    request(breakfastOptionsSchema, `/weeks/${week}/breakfast-options`, { signal }),
   settings: (signal?: AbortSignal) => request(breakfastLunchSettingsSchema, "/settings/breakfast-lunch", { signal }),
   saveSettings: (body: BreakfastLunchInput) =>
     request(breakfastLunchSettingsSchema, "/settings/breakfast-lunch", { method: "PUT", body }),
@@ -57,6 +58,7 @@ export const guidedKeys = {
   // Under ["week", id, "suggestions"], so a slot write refreshes it.
   ideas: (week: string, date: string, q: string) => ["week", week, "suggestions", date, "dinner", q, "all"] as const,
   fill: (week: string) => ["week", week, "breakfast-lunch"] as const,
+  breakfastOptions: (week: string) => ["week", week, "breakfast-options"] as const,
   settings: ["settings", "breakfast-lunch"] as const,
 };
 
@@ -71,10 +73,11 @@ export const useDinnerIdeas = (week: string, date: string, q: string) =>
 export function useFillBreakfastLunch(week: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (refill: boolean = false) => guidedApi.fill(week, refill),
+    mutationFn: (body: FillBreakfastLunchInput = {}) => guidedApi.fill(week, body),
     onSuccess: (res) => {
       qc.setQueryData(planningKeys.week(week), res.week);
       qc.setQueryData<FillBreakfastLunchResponse>(guidedKeys.fill(week), res);
+      void qc.invalidateQueries({ queryKey: guidedKeys.breakfastOptions(week) });
       void qc.invalidateQueries({ queryKey: planningKeys.recommendations(week) });
     },
   });
@@ -87,6 +90,9 @@ export const useLastFill = (week: string) =>
     queryFn: () => null,
     staleTime: Infinity,
   });
+
+export const useBreakfastOptions = (week: string) =>
+  useQuery({ queryKey: guidedKeys.breakfastOptions(week), queryFn: ({ signal }) => guidedApi.breakfastOptions(week, signal) });
 
 export const useBreakfastLunchSettings = () =>
   useQuery({ queryKey: guidedKeys.settings, queryFn: ({ signal }) => guidedApi.settings(signal) });

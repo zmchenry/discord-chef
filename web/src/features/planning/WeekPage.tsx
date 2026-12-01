@@ -62,7 +62,7 @@ export function WeekPage() {
     a === "plan"
       ? setPlanning(true)
       : a === "fillBL"
-        ? fillBL.mutate(false)
+        ? fillBL.mutate({})
         : a === "review"
           ? nothingToReview
             ? buildList()
