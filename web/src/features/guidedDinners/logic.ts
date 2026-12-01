@@ -22,3 +22,8 @@ export function firstOpenStep(week: WeekView): number {
   if (i >= 0) return i;
   return week.slots.filter((s) => s.meal !== "dinner").length < 14 ? 7 : 8;
 }
+
+export function startStep(week: WeekView, startDate?: string): number {
+  const i = startDate ? week.days.findIndex((d) => d.date === startDate) : -1;
+  return i >= 0 ? i : firstOpenStep(week);
+}

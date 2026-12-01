@@ -12,14 +12,14 @@ import { useSlotMutation, useWeek, useWeekAction } from "../planning/queries";
 import { SlotSheet } from "../planning/SlotSheet";
 import { useFillBreakfastLunch, useLastFill } from "./api";
 import { DayStep } from "./DayStep";
-import { firstOpenStep } from "./logic";
+import { startStep } from "./logic";
 import { MealGrid } from "./MealGrid";
 
 // "Plan dinners": a step per day (Sun to Sat) to pick dinners by hand, then
 // breakfasts and lunches filled by the household rules, then a review.
 // Every pick is saved as it's made, so closing midway keeps progress, and it
 // reopens at the first day without a dinner.
-export function PlanDinnersFlow({ weekId, onClose }: { weekId: string; onClose: () => void }) {
+export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string; startDate?: string; onClose: () => void }) {
   const week = useWeek(weekId).data;
   const slotMutation = useSlotMutation(weekId);
   const fill = useFillBreakfastLunch(weekId);
@@ -28,7 +28,7 @@ export function PlanDinnersFlow({ weekId, onClose }: { weekId: string; onClose: 
   const navigate = useNavigate();
   const [editing, setEditing] = useState<{ date: string; meal: Meal } | null>(null);
   // Decided once when the flow opens.
-  const [initialStep] = useState(() => (week ? firstOpenStep(week) : 0));
+  const [initialStep] = useState(() => (week ? startStep(week, startDate) : 0));
 
   // Fill breakfasts and lunches the first time the B & L step shows.
   const filledOnce = useRef(false);

@@ -1,5 +1,5 @@
 import { addDays, HOME_TZ, wallTime, weekdayOf } from "../../../../shared/planning/calendar";
-import { sundayOf, type WeekView } from "../../../../shared/planningApi";
+import { sundayOf, WEEKDAY_LONG, type WeekDay, type WeekView } from "../../../../shared/planningApi";
 import type { HistoryEntryWire } from "../../../../shared/mealHistory";
 
 export interface HouseholdClock {
@@ -57,4 +57,13 @@ export function momentAt({
   if (day.evening) return { kind: "done" };
   if (!hasDinner(thisWeek, day.date)) return { kind: "plan", weekId: thisWeek.id };
   return { kind: "cook" };
+}
+
+export const dinnerTheme = (d: WeekDay) => (d.theme?.meals.includes("dinner") ? d.theme.label : null);
+
+export function nextPickLabel(week: WeekView, from: string): string {
+  const date = openDinners(week, from)[0];
+  const d = week.days.find((x) => x.date === date);
+  if (!d) return "Plan dinners";
+  return `Pick ${dinnerTheme(d) ?? WEEKDAY_LONG[d.weekday]}`;
 }
