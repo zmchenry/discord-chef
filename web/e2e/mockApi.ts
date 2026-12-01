@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 
+import type { GroceryReview } from "../../shared/groceryReview";
 import type { HistoryEntryWire, HistoryResponse } from "../../shared/mealHistory";
 import type { WeekView } from "../../shared/planningApi";
 import type { StructuredRecipe as Recipe } from "../../shared/recipePresentation";
@@ -66,7 +67,8 @@ const slotRecipes = new Map(
 );
 
 // A week with one locked dinner, one auto-picked lunch, a typed dinner and a calendar chip.
-function weekView(start: string): WeekView {
+// `full` plans every meal of every day with the one recipe instead.
+function weekView(start: string, full = false): WeekView {
   const day = (i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
   const ref = { id: recipe.id, title: recipe.title, icon: recipe.icon, totalMinutes: 40 };
   return {
@@ -87,6 +89,22 @@ function weekView(start: string): WeekView {
       { date: day(6), meal: "dinner", kind: "eat_out", recipeId: null, recipe: null, freeText: null, linkUrl: null, source: "manual", locked: false },
     ],
     summary: { filled: 4, total: 21, estCostCents: null, shared: [] },
+    ...(full && {
+      slots: Array.from({ length: 7 }, (_, i) =>
+        (["breakfast", "lunch", "dinner"] as const).map((meal) => ({
+          date: day(i),
+          meal,
+          kind: "recipe" as const,
+          recipeId: recipe.id,
+          recipe: ref,
+          freeText: null,
+          linkUrl: null,
+          source: "manual" as const,
+          locked: false,
+        })),
+      ).flat(),
+      summary: { filled: 21, total: 21, estCostCents: null, shared: [] },
+    }),
     calendar: "ok",
     calendarFetchedAt: Date.now() - 12 * 60_000,
     clashes: [],
@@ -137,19 +155,77 @@ const historyResponse = (): HistoryResponse => ({
   },
 });
 
+const row = (name: string, extra: Partial<GroceryReview["recipes"][number]["rows"][number]> = {}) => ({
+  key: `n:${name}`,
+  ingredientId: null,
+  name,
+  amount: null,
+  basic: false,
+  inPantry: false,
+  choice: null,
+  swapName: null,
+  ...extra,
+});
+
+// Next week's grocery review: two real dinners from production, at 2 servings.
+export function groceryReview(start: string): GroceryReview {
+  const day = (i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
+  return {
+    weekId: start,
+    status: "draft",
+    hasList: false,
+    hasChoices: false,
+    nothingToReview: [],
+    recipes: [
+      {
+        recipeId: "bake",
+        title: "Chicken and Zucchini Bake",
+        date: day(0),
+        meal: "dinner",
+        rows: [
+          row("rotisserie chicken", { amount: "1½ cups" }),
+          row("zucchini", { amount: "2" }),
+          row("stuffing mix", { amount: "1 box" }),
+          row("butter", { amount: "¼ cup", inPantry: true }),
+          row("sour cream", { amount: "¼ cup" }),
+        ],
+      },
+      {
+        recipeId: "thai",
+        title: "Thai Peanut Coconut Chicken",
+        date: day(4),
+        meal: "dinner",
+        rows: [
+          row("chicken breast", { amount: "¾ lb" }),
+          row("zucchini", { amount: "1" }),
+          row("cilantro", { amount: "2 tbsp" }),
+          row("soy sauce", { amount: "1 tbsp", basic: true }),
+        ],
+      },
+    ],
+  };
+}
+
 export interface MockCalls {
+  choices: Array<Array<{ key: string; choice: string; swapName?: string }>>;
+  finished: string[];
   logged: Array<Record<string, unknown>>;
   parsed: Array<{ text: string; meal: string }>;
   saved: Array<{ date: string; people: string[]; items: Array<{ meal: string; label: string }> }>;
 }
 
-export async function mockApi(page: Page): Promise<MockCalls> {
+export async function mockApi(page: Page, { full = false }: { full?: boolean } = {}): Promise<MockCalls> {
   const weeks = new Map<string, WeekView>();
   const weekFor = (start: string) => {
-    if (!weeks.has(start)) weeks.set(start, weekView(start));
+    if (!weeks.has(start)) weeks.set(start, weekView(start, full));
     return weeks.get(start)!;
   };
-  const calls: MockCalls = { logged: [], parsed: [], saved: [] };
+  const reviews = new Map<string, GroceryReview>();
+  const reviewFor = (start: string) => {
+    if (!reviews.has(start)) reviews.set(start, groceryReview(start));
+    return reviews.get(start)!;
+  };
+  const calls: MockCalls = { choices: [], finished: [], logged: [], parsed: [], saved: [] };
   const logged: HistoryEntryWire[] = [];
   await page.route("**/api/**", async (route: Route) => {
     const url = new URL(route.request().url());
@@ -221,6 +297,33 @@ export async function mockApi(page: Page): Promise<MockCalls> {
       case url.pathname === "/api/food-log" && route.request().method() === "POST":
         calls.saved.push(route.request().postDataJSON());
         return json({ items: [] });
+      case /^\/api\/weeks\/[\d-]+\/groceries$/.test(url.pathname):
+        return json(reviewFor(url.pathname.split("/")[3]!));
+      case /^\/api\/weeks\/[\d-]+\/groceries\/choices$/.test(url.pathname): {
+        const start = url.pathname.split("/")[3]!;
+        const { choices } = route.request().postDataJSON() as { choices: MockCalls["choices"][number] };
+        calls.choices.push(choices);
+        const review = reviewFor(start);
+        const next: GroceryReview = {
+          ...review,
+          hasChoices: true,
+          recipes: review.recipes.map((r) => ({
+            ...r,
+            rows: r.rows.map((x) => {
+              const c = choices.find((c) => c.key === x.key);
+              return c ? { ...x, choice: c.choice as typeof x.choice, swapName: c.swapName?.toLowerCase() ?? null } : x;
+            }),
+          })),
+        };
+        reviews.set(start, next);
+        return json(next);
+      }
+      case /^\/api\/weeks\/[\d-]+\/finish$/.test(url.pathname): {
+        const start = url.pathname.split("/")[3]!;
+        calls.finished.push(start);
+        weeks.set(start, { ...weekFor(start), status: "planned" });
+        return json(weekFor(start));
+      }
       case /^\/api\/weeks\/[\d-]+\/recommendations$/.test(url.pathname):
         return json({ recommendations: [] });
       default:

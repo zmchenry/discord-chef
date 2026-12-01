@@ -9,12 +9,15 @@ import { Button, PageHeader, StateMessage } from "../../components/ui";
 import { cx } from "../../lib/cx";
 import { ClashBanner } from "../calendarRefresh/ClashBanner";
 import { useFillBreakfastLunch } from "../guidedDinners/api";
+import { useGroceryReview } from "../groceryReview/api";
+import { cardState, reviewDue } from "../groceryReview/logic";
+import { ReviewCard } from "../groceryReview/ReviewCard";
+import { ReviewScreen } from "../groceryReview/ReviewScreen";
 import { PlanDinnersFlow } from "../guidedDinners/PlanDinnersFlow";
 import { DayCard } from "./DayCard";
 import { shortDate } from "./format";
 import { primaryFor, type Action } from "./primary";
-import { ReviewView } from "./ReviewView";
-import { useReplan, useSlotMutation, useWeek, type SlotChange } from "./queries";
+import { useReplan, useSlotMutation, useWeek, useWeekAction, type SlotChange } from "./queries";
 import { ReplanDialog } from "./ReplanDialog";
 import { SlotSheet } from "./SlotSheet";
 
@@ -28,7 +31,17 @@ export function WeekPage() {
 
   const week = useWeek(weekId);
   const [open, setOpen] = useState<{ date: string; meal: Meal } | null>(null);
-  const [reviewing, setReviewing] = useState(false);
+  const reviewing = params.get("review") === "1";
+  const setReviewing = (on: boolean) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (on) next.set("review", "1");
+        else next.delete("review");
+        return next;
+      },
+      { replace: !on },
+    );
   const slotMutation = useSlotMutation(weekId);
   const replan = useReplan(weekId);
   const [replanOpen, setReplanOpen] = useState(false);
@@ -39,6 +52,11 @@ export function WeekPage() {
   const close = useCallback(() => setOpen(null), []);
   const navigate = useNavigate();
   const plan = week.data ? primaryFor(week.data, todayIn()) : null;
+  const groceries = useGroceryReview(weekId, week.data);
+  const card = week.data ? cardState(week.data, groceries.data, todayIn()) : ({ kind: "hidden" } as const);
+  const finish = useWeekAction(weekId, "finish");
+  const nothingToReview = groceries.data?.recipes.length === 0;
+  const buildList = () => finish.mutate(undefined, { onSuccess: () => navigate(`/shop?week=${weekId}`) });
 
   const run = (a: Action) =>
     a === "plan"
@@ -46,33 +64,33 @@ export function WeekPage() {
       : a === "fillBL"
         ? fillBL.mutate(false)
         : a === "review"
-          ? setReviewing(true)
+          ? nothingToReview
+            ? buildList()
+            : setReviewing(true)
           : navigate(`/shop?week=${weekId}`);
   const menu: MenuItem[] = [];
   if (week.data && plan) {
-    const { status, changedSinceFinish, summary } = week.data;
+    const { status, summary } = week.data;
     if (plan.primary !== "plan" && plan.openDinners > 0) menu.push({ label: "Plan dinners", icon: CookingPot, onSelect: () => run("plan") });
     if (plan.primary !== "fillBL" && plan.openBL > 0)
       menu.push({ label: "Fill breakfasts & lunches", icon: Coffee, onSelect: () => run("fillBL"), disabled: fillBL.isPending });
     if (summary.filled > 0)
       menu.push({ label: "Replan week", icon: RotateCcw, onSelect: () => setReplanOpen(true), disabled: replan.isPending });
-    if (plan.primary !== "review" && summary.filled > 0 && (status === "draft" || changedSinceFinish))
-      menu.push({ label: status === "planned" ? "Save changes" : "Finish week", icon: ClipboardCheck, onSelect: () => run("review") });
+    if (status === "draft" && summary.filled > 0 && card.kind !== "build")
+      menu.push({
+        label: "Build the list without reviewing",
+        icon: ClipboardCheck,
+        disabled: finish.isPending,
+        onSelect: buildList,
+      });
     if (plan.primary !== "shop" && status === "planned")
       menu.push({ label: "Shopping list", icon: ShoppingBasket, onSelect: () => run("shop") });
   }
 
-  const choose = (id: string) => {
-    setReviewing(false);
-    setParams(id === thisWeek ? {} : { week: id }, { replace: true });
-  };
-
-  if (reviewing && week.data) {
-    return <ReviewView week={week.data} onBack={() => setReviewing(false)} />;
-  }
+  const choose = (id: string) => setParams(id === thisWeek ? {} : { week: id }, { replace: true });
 
   const primaryButton = (
-            plan && (
+            plan && !reviewDue(card) && (
               <Button
                 className="w-full lg:w-auto lg:px-6"
                 onClick={() => run(plan.primary)}
@@ -89,7 +107,7 @@ export function WeekPage() {
                     {fillBL.isPending ? "Filling…" : "Fill breakfasts & lunches"}
                   </>
                 ) : plan.primary === "review" ? (
-                  week.data?.status === "planned" ? "Save changes" : "Finish week"
+                  nothingToReview ? "Build the list" : "Review groceries"
                 ) : (
                   <>
                     <ShoppingBasket size={18} aria-hidden="true" />
@@ -147,6 +165,9 @@ export function WeekPage() {
           onOpen={(date, meal) => setOpen({ date, meal })}
           onApply={apply}
           primary={primaryButton}
+          card={
+            groceries.data && <ReviewCard week={week.data} review={groceries.data} state={card} onOpen={() => setReviewing(true)} />
+          }
         />
       )}
 
@@ -164,6 +185,10 @@ export function WeekPage() {
 
       {planning && week.data && <PlanDinnersFlow weekId={weekId} onClose={() => setPlanning(false)} />}
 
+      {reviewing && week.data && groceries.data && groceries.data.recipes.length > 0 && (
+        <ReviewScreen week={week.data} review={groceries.data} onClose={() => setReviewing(false)} />
+      )}
+
       {replanOpen && (
         <ReplanDialog
           busy={replan.isPending}
@@ -180,14 +205,17 @@ function WeekBody({
   onOpen,
   onApply,
   primary,
+  card,
 }: {
   week: WeekView;
   onOpen: (date: string, meal: Meal) => void;
   onApply: (changes: SlotChange[]) => void;
   primary: ReactNode;
+  card: ReactNode;
 }) {
   return (
     <>
+      {card}
       {week.clashes.length > 0 && (
         <div className="grid grid-cols-1 gap-3 px-4">
           <ClashBanner weekId={week.id} clashes={week.clashes} onApply={onApply} onOpen={onOpen} />
@@ -204,9 +232,11 @@ function WeekBody({
           />
         ))}
       </div>
-      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[5] mt-3 flex bg-bg px-4 py-3 lg:hidden">
-        {primary}
-      </div>
+      {primary && (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[5] mt-3 flex bg-bg px-4 py-3 lg:hidden">
+          {primary}
+        </div>
+      )}
     </>
   );
 }

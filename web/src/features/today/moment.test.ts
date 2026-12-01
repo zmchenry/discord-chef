@@ -79,6 +79,32 @@ describe("momentAt", () => {
   });
 });
 
+describe("the Review moment", () => {
+  const moment = (date: string, time: string, thisWeek: WeekView, nextWeek: WeekView, reviewNext: boolean) => {
+    const today = todayAt(at(date, time));
+    return momentAt({ day: today, thisWeek, nextWeek, answered: true, reviewNext });
+  };
+
+  it("follows the dinners on the weekend, while the review is due", () => {
+    expect(moment(day(0), "15:00", full, nextFull, true)).toEqual({ kind: "review", weekId: NEXT });
+    expect(moment(day(6), "11:00", full, nextFull, true)).toEqual({ kind: "review", weekId: NEXT });
+  });
+
+  it("waits for the dinners to be picked", () => {
+    expect(moment(day(0), "15:00", full, week(NEXT, weekDates(NEXT).slice(1)), true)).toEqual({ kind: "plan", weekId: NEXT });
+  });
+
+  it("is gone once reviewed, and never shows on a weekday", () => {
+    expect(moment(day(0), "15:00", full, nextFull, false)).toEqual({ kind: "cook" });
+    expect(moment(day(3), "15:00", full, nextFull, true)).toEqual({ kind: "cook" });
+  });
+
+  it("gives way to Log in the evening", () => {
+    const today = todayAt(at(day(0), "20:00"));
+    expect(momentAt({ day: today, thisWeek: full, nextWeek: nextFull, answered: false, reviewNext: true })).toEqual({ kind: "log" });
+  });
+});
+
 describe("todayAt", () => {
   it("treats before 04:00 as the day before, in the evening", () => {
     expect(todayAt(at("2026-12-06", "01:00"))).toEqual({ date: "2026-12-05", evening: true, thisWeek: SUN, nextWeek: NEXT });

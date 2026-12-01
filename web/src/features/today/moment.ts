@@ -29,7 +29,12 @@ export function todayAt(clock: HouseholdClock): TodayDay {
   return { date, evening: early || clock.minutes >= LOG_FROM, thisWeek, nextWeek: addDays(thisWeek, 7) };
 }
 
-export type Moment = { kind: "plan"; weekId: string } | { kind: "cook" } | { kind: "log" } | { kind: "done" };
+export type Moment =
+  | { kind: "plan"; weekId: string }
+  | { kind: "review"; weekId: string }
+  | { kind: "cook" }
+  | { kind: "log" }
+  | { kind: "done" };
 
 export const hasDinner = (week: WeekView, date: string) => week.slots.some((s) => s.date === date && s.meal === "dinner");
 
@@ -47,15 +52,18 @@ export function momentAt({
   thisWeek,
   nextWeek,
   answered,
+  reviewNext = false,
 }: {
   day: TodayDay;
   thisWeek: WeekView;
   nextWeek: WeekView;
   answered: boolean;
+  reviewNext?: boolean;
 }): Moment {
   if (day.evening && !answered) return { kind: "log" };
   const weekend = [0, 6].includes(weekdayOf(day.date));
   if (weekend && openDinners(nextWeek).length > 0) return { kind: "plan", weekId: nextWeek.id };
+  if (weekend && reviewNext) return { kind: "review", weekId: nextWeek.id };
   if (day.evening) return { kind: "done" };
   if (!hasDinner(thisWeek, day.date)) return { kind: "plan", weekId: thisWeek.id };
   return { kind: "cook" };

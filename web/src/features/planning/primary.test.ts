@@ -50,8 +50,12 @@ describe("primaryFor", () => {
     expect(primaryFor(w, dates[2]!)).toMatchObject({ primary: "shop", openBL: 0 });
   });
 
-  it("asks to finish a fully planned draft", () => {
+  it("asks to review the groceries of a fully planned draft", () => {
     expect(primaryFor(week(filled(), "draft"), dates[2]!).primary).toBe("review");
+  });
+
+  it("goes to the list, not \"Save changes\", when a planned week changed after its list was built", () => {
+    expect(primaryFor({ ...week(filled()), changedSinceFinish: true }, dates[2]!).primary).toBe("shop");
   });
 
   it("counts every day of next week", () => {

@@ -14,7 +14,7 @@ export function primaryFor(week: WeekView, today: string): { primary: Action; op
       ? "plan"
       : openBL > 0
         ? "fillBL"
-        : week.status === "draft" || week.changedSinceFinish
+        : week.status === "draft"
           ? "review"
           : "shop";
   return { open, openBL, openDinners, primary };

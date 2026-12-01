@@ -8,7 +8,7 @@ import { MultiStepModal, type ModalStep } from "../../components/Modal";
 import { ReasonText } from "../../components/ReasonText";
 import { StateMessage } from "../../components/ui";
 import { money, shortDate } from "../planning/format";
-import { useSlotMutation, useWeek, useWeekAction } from "../planning/queries";
+import { useSlotMutation, useWeek } from "../planning/queries";
 import { SlotSheet } from "../planning/SlotSheet";
 import { useFillBreakfastLunch, useLastFill } from "./api";
 import { DayStep } from "./DayStep";
@@ -24,7 +24,6 @@ export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string
   const slotMutation = useSlotMutation(weekId);
   const fill = useFillBreakfastLunch(weekId);
   const lastFill = useLastFill(weekId).data ?? null;
-  const finish = useWeekAction(weekId, "finish");
   const navigate = useNavigate();
   const [editing, setEditing] = useState<{ date: string; meal: Meal } | null>(null);
   // Decided once when the flow opens.
@@ -84,7 +83,7 @@ export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string
       label: "Review",
       title: "Your week",
       description: `${shortDate(week.id)} – ${shortDate(week.days[6]!.date)}`,
-      render: () => <ReviewBody week={week} leftoversFrom={lastFill?.leftoversFrom ?? {}} error={finish.error?.message ?? null} />,
+      render: () => <ReviewBody week={week} leftoversFrom={lastFill?.leftoversFrom ?? {}} />,
     },
   ];
 
@@ -95,11 +94,10 @@ export function PlanDinnersFlow({ weekId, startDate, onClose }: { weekId: string
         onClose={onClose}
         steps={steps}
         initialStep={initialStep}
-        finishLabel="Finish week"
-        onFinish={async () => {
-          await finish.mutateAsync();
+        finishLabel={week.status === "planned" ? "Done" : "Review groceries"}
+        onFinish={() => {
           onClose();
-          navigate(`/shop?week=${weekId}`);
+          if (week.status === "draft") navigate(`/week?week=${weekId}&review=1`);
         }}
       />
       {editing && (
@@ -177,7 +175,7 @@ function BreakfastLunchBody({
   );
 }
 
-function ReviewBody({ week, leftoversFrom, error }: { week: WeekView; leftoversFrom: Record<string, string>; error: string | null }) {
+function ReviewBody({ week, leftoversFrom }: { week: WeekView; leftoversFrom: Record<string, string> }) {
   const { filled, total, shared, estCostCents } = week.summary;
   return (
     <div className="grid gap-3">
@@ -196,7 +194,6 @@ function ReviewBody({ week, leftoversFrom, error }: { week: WeekView; leftoversF
         </ul>
       )}
       <p className="m-0 text-sm text-muted">Finishing builds the shopping list and lets everyone know.</p>
-      {error && <p className="m-0 font-semibold text-danger">{error}</p>}
     </div>
   );
 }

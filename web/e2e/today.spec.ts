@@ -103,7 +103,7 @@ test("the Week tab: past empty dinners don't ask to plan, and the lock lives in 
   await expect(page.getByText("Soccer 5:30–7")).toBeVisible();
 
   await page.getByRole("button", { name: "More actions" }).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Replan week", "Finish week"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Replan week", "Build the list without reviewing"]);
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: /^Dinner: Eat out/ }).click();

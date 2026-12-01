@@ -14,7 +14,7 @@ import {
 import { errorResponseSchema, type Meal } from "../../../../shared/schema";
 import { ApiError } from "../../lib/api";
 
-async function request<T extends z.ZodTypeAny>(
+export async function request<T extends z.ZodTypeAny>(
   schema: T,
   path: string,
   init: { method?: string; body?: unknown; signal?: AbortSignal } = {},
