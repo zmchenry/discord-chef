@@ -4,7 +4,7 @@ import type { Meal, SlotKind } from "../../../../shared/schema";
 import type { WeekDay, WeekSlot } from "../../../../shared/planningApi";
 import { Card } from "../../components/ui";
 import { cx } from "../../lib/cx";
-import { dayName, MARKER_LABEL, MEAL_LABEL, shortDate, slotTitle } from "./format";
+import { dayName, eventLine, MARKER_LABEL, MEAL_LABEL, shortDate, slotTitle } from "./format";
 
 const MARKER_ICON: Record<Exclude<SlotKind, "recipe">, LucideIcon> = {
   leftovers: Repeat,
@@ -40,6 +40,7 @@ export function DayCard({
         )}
       </div>
       <DinnerRow slot={slot("dinner")} onOpen={() => onOpen("dinner")} />
+      {day.events.length > 0 && <p className="m-0 truncate px-1 pt-1.5 text-sm text-muted">{eventLine(day.events)}</p>}
       <div className="grid grid-cols-2 gap-2 pt-1">
         {(["breakfast", "lunch"] as const).map((meal) => (
           <SmallSlot key={meal} meal={meal} slot={slot(meal)} onOpen={() => onOpen(meal)} />

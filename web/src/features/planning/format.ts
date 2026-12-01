@@ -1,5 +1,5 @@
 import type { Meal, SlotKind } from "../../../../shared/schema";
-import { customTitle, WEEKDAY_SHORT, weekdayOf, type WeekSlot } from "../../../../shared/planningApi";
+import { customTitle, WEEKDAY_SHORT, weekdayOf, type DayEventWire, type WeekSlot } from "../../../../shared/planningApi";
 
 const monthDay = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
@@ -30,3 +30,5 @@ export const pill =
   "pressable inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-4 font-semibold disabled:opacity-60";
 
 export const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+export const eventLine = (events: DayEventWire[]) => events.map((e) => (e.allDay ? e.title : `${e.title} ${e.time}`)).join(" · ");

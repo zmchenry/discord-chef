@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { slotTitle } from "./format";
+import { eventLine, slotTitle } from "./format";
 
 const slot = (s: Partial<Parameters<typeof slotTitle>[0]>) => ({
   kind: "custom" as const,
@@ -27,5 +27,16 @@ describe("slotTitle", () => {
 
   it("is the marker label for eat_out", () => {
     expect(slotTitle(slot({ kind: "eat_out" }))).toBe("Eat out");
+  });
+});
+
+describe("eventLine", () => {
+  it("puts the title before the time, and an all-day event by name", () => {
+    expect(
+      eventLine([
+        { title: "Soccer", time: "5:30–7", allDay: false },
+        { title: "Trip", time: "All day", allDay: true },
+      ]),
+    ).toBe("Soccer 5:30–7 · Trip");
   });
 });

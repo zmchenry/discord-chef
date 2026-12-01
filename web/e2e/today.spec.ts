@@ -100,6 +100,7 @@ test("the Week tab: past empty dinners don't ask to plan, and the lock lives in 
   await expect(page.getByRole("button", { name: "Plan dinners" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^(Lock|Unlock) / })).toHaveCount(0);
   await expect(page.getByText(/\d+\/21 planned/)).toHaveCount(0);
+  await expect(page.getByText("Soccer 5:30–7")).toBeVisible();
 
   await page.getByRole("button", { name: "More actions" }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Replan week", "Finish week"]);
