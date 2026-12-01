@@ -1,5 +1,6 @@
 import { Check, MoreHorizontal, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { cx } from "../lib/cx";
 import { Sheet } from "./Sheet";
@@ -31,7 +32,9 @@ function useDesktop() {
 }
 
 // A menu of secondary actions behind a button: a popover anchored to the
-// button on desktop, a small bottom sheet on phones and tablets. Closes on an
+// button on desktop, a small bottom sheet on phones and tablets. The popover
+// renders into <body> with a fixed position, so a card's overflow-hidden
+// can't clip it; it opens upward when there's no room below. Closes on an
 // outside tap, Escape or a selection and gives focus back to the button;
 // arrow keys, Home and End move between items.
 export function ActionMenu({
@@ -54,6 +57,8 @@ export function ActionMenu({
   const desktop = useDesktop();
   const button = useRef<HTMLButtonElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<CSSProperties | null>(null);
   const menuId = useId();
   const titleId = useId();
 
@@ -62,14 +67,35 @@ export function ActionMenu({
     if (refocus) button.current?.focus();
   };
 
-  // Desktop popover: an outside tap closes it.
+  // Desktop popover: an outside tap, a scroll or a resize closes it.
   useEffect(() => {
     if (!open || !desktop) return;
     const onDown = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!wrap.current?.contains(target) && !popover.current?.contains(target)) setOpen(false);
     };
+    const shut = () => setOpen(false);
     document.addEventListener("pointerdown", onDown);
-    return () => document.removeEventListener("pointerdown", onDown);
+    window.addEventListener("scroll", shut, true);
+    window.addEventListener("resize", shut);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("scroll", shut, true);
+      window.removeEventListener("resize", shut);
+    };
+  }, [open, desktop]);
+
+  useLayoutEffect(() => {
+    if (!open || !desktop) {
+      setPlace(null);
+      return;
+    }
+    const b = button.current?.getBoundingClientRect();
+    const height = popover.current?.offsetHeight ?? 0;
+    if (!b) return;
+    const right = window.innerWidth - b.right;
+    const below = window.innerHeight - b.bottom;
+    setPlace(below < height + 8 && b.top > below ? { right, bottom: window.innerHeight - b.top + 4 } : { right, top: b.bottom + 4 });
   }, [open, desktop]);
 
   const list = (
@@ -106,9 +132,16 @@ export function ActionMenu({
       </button>
       {open &&
         (desktop ? (
-          <div className="absolute right-0 top-full z-30 mt-1 min-w-60 rounded-sm border border-border bg-surface p-1 shadow-card">
-            {list}
-          </div>
+          createPortal(
+            <div
+              ref={popover}
+              style={place ?? { top: 0, right: 0, visibility: "hidden" }}
+              className="fixed z-30 min-w-60 rounded-sm border border-border bg-surface p-1 shadow-card"
+            >
+              {list}
+            </div>,
+            document.body,
+          )
         ) : (
           <Sheet labelledBy={titleId} onClose={() => setOpen(false)}>
             <h2 id={titleId} className="m-0 px-4 pb-1 pt-3 text-lg">

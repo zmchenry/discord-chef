@@ -4,7 +4,8 @@ import type { GroceryReview } from "../../shared/groceryReview";
 import type { HistoryEntryWire, HistoryResponse } from "../../shared/mealHistory";
 import type { WeekView } from "../../shared/planningApi";
 import type { StructuredRecipe as Recipe } from "../../shared/recipePresentation";
-import type { RecipeSummary } from "../../shared/schema";
+import type { RecipeSummary, Store } from "../../shared/schema";
+import type { ShoppingItemView, ShoppingWeekResponse } from "../../shared/shopping";
 
 // Answers /api/* in the browser so the smoke test needs no Worker or D1.
 // Responses are typed against shared/schema.ts, so contract drift fails tsc.
@@ -209,7 +210,67 @@ export function groceryReview(start: string): GroceryReview {
   };
 }
 
+const SECTIONS = ["Produce", "Bakery", "Deli", "Meat & Seafood", "Dairy & Eggs", "Frozen", "Pantry"];
+const stores: Store[] = [
+  { id: 1, name: "Walmart", sectionOrder: SECTIONS, isDefault: true, searchUrl: "https://www.walmart.com/search?q=" },
+  { id: 2, name: "Publix", sectionOrder: SECTIONS, isDefault: false, searchUrl: null },
+];
+
+function shoppingWeek(start: string): ShoppingWeekResponse {
+  let id = 100;
+  const item = (name: string, amount: string, section: string, storeId: number, extra: Partial<ShoppingItemView> = {}): ShoppingItemView => ({
+    id: id++,
+    listId: 9,
+    ingredientId: id,
+    name,
+    quantity: null,
+    unit: null,
+    amount,
+    section,
+    recipeIds: [recipe.id],
+    source: "generated",
+    manualRank: null,
+    checkedAt: null,
+    checkedBy: null,
+    storeId,
+    replaces: [],
+    ...extra,
+  });
+  return {
+    weekId: start,
+    lists: [
+      {
+        id: 9,
+        weekId: start,
+        trip: null,
+        storeId: 1,
+        status: "open",
+        generatedAt: 1,
+        sort: "aisle",
+        items: [
+          item("bell peppers", "5", "Produce", 1),
+          item("garlic", "4 cloves", "Produce", 1),
+          item("bagels", "4", "Bakery", 1),
+          item("chili crisp", "3 tbsp", "Pantry", 1),
+          item("soba noodles", "8 oz", "Pantry", 1),
+          item("sliced deli turkey", "20 oz", "Deli", 2),
+          item("kosher salt", "", "Pantry", 1, { amount: null, onHand: true }),
+        ],
+        totals: [],
+        pinnedTotals: [],
+        recommendation: null,
+        learned: { sections: {}, ingredients: {} },
+      },
+    ],
+    recipes: { [recipe.id]: recipe.title },
+    stores,
+    skipped: [],
+  };
+}
+
 export interface MockCalls {
+  moved: Array<{ items: Array<{ id: number; storeId: number }>; remember: boolean }>;
+  checked: Array<{ id: number; checked: boolean }>;
   choices: Array<Array<{ key: string; choice: string; swapName?: string }>>;
   finished: string[];
   seenCameOff: number;
@@ -249,7 +310,16 @@ export async function mockApi(page: Page, { full = false, reviewed = false }: { 
     }
     return reviews.get(start)!;
   };
-  const calls: MockCalls = { choices: [], finished: [], seenCameOff: 0, logged: [], parsed: [], saved: [] };
+  const calls: MockCalls = { moved: [], checked: [], choices: [], finished: [], seenCameOff: 0, logged: [], parsed: [], saved: [] };
+  const lists = new Map<string, ShoppingWeekResponse>();
+  const listFor = (start: string) => {
+    if (!lists.has(start)) lists.set(start, shoppingWeek(start));
+    return lists.get(start)!;
+  };
+  const editItems = (start: string, fn: (i: ShoppingItemView) => ShoppingItemView) => {
+    const w = listFor(start);
+    lists.set(start, { ...w, lists: w.lists.map((l) => ({ ...l, items: l.items.map(fn) })) });
+  };
   const logged: HistoryEntryWire[] = [];
   await page.route("**/api/**", async (route: Route) => {
     const url = new URL(route.request().url());
@@ -354,6 +424,29 @@ export async function mockApi(page: Page, { full = false, reviewed = false }: { 
         weeks.set(start, { ...weekFor(start), status: "planned" });
         return json(weekFor(start));
       }
+      case /^\/api\/weeks\/[\d-]+\/shopping$/.test(url.pathname):
+        return json(listFor(url.pathname.split("/")[3]!));
+      case /^\/api\/weeks\/[\d-]+\/shopping\/stores$/.test(url.pathname): {
+        const start = url.pathname.split("/")[3]!;
+        const body = route.request().postDataJSON() as MockCalls["moved"][number];
+        calls.moved.push(body);
+        editItems(start, (i) => {
+          const to = body.items.find((m) => m.id === i.id)?.storeId;
+          return to === undefined ? i : { ...i, storeId: to, checkedAt: to === i.storeId ? i.checkedAt : null };
+        });
+        return json(listFor(start));
+      }
+      case /^\/api\/shopping\/items\/\d+$/.test(url.pathname) && route.request().method() === "PATCH": {
+        const itemId = Number(url.pathname.split("/").pop());
+        const { checked } = route.request().postDataJSON() as { checked: boolean };
+        calls.checked.push({ id: itemId, checked });
+        let found: ShoppingItemView | undefined;
+        for (const start of lists.keys())
+          editItems(start, (i) => (i.id === itemId ? (found = { ...i, checkedAt: checked ? Date.now() : null }) : i));
+        return json(found);
+      }
+      case url.pathname === "/api/stores":
+        return json({ stores });
       case /^\/api\/weeks\/[\d-]+\/recommendations$/.test(url.pathname):
         return json({ recommendations: [] });
       default:

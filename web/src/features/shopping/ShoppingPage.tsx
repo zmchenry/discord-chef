@@ -1,78 +1,44 @@
-import { ArrowDownUp, ChevronLeft, ChevronRight, ReceiptText, RefreshCw, Split, Tag } from "lucide-react";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Copy, Plus, ReceiptText, SortAsc, Store as StoreIcon, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
-import type { ShoppingSort } from "../../../../shared/schema";
-import type { ShoppingItemView, ShoppingListView, ShoppingWeekResponse } from "../../../../shared/shopping";
+import type { Store } from "../../../../shared/schema";
+import type { ShoppingItemView, ShoppingWeekResponse } from "../../../../shared/shopping";
 import { itemKey } from "../../../../shared/shopping/aggregate";
-import { splitAlreadyHave, toBuyCount } from "../../../../shared/shopping/pantry";
-import { sortItems } from "../../../../shared/shopping/sort";
-import { groupByStore } from "../../../../shared/shopping/store";
+import { splitAlreadyHave } from "../../../../shared/shopping/pantry";
 import { addDays, defaultShoppingWeek, formatWeekRange } from "../../../../shared/shopping/week";
 import { OverflowMenu, type MenuItem } from "../../components/OverflowMenu";
 import { Button, Card, StateMessage } from "../../components/ui";
+import { cx } from "../../lib/cx";
 import { useChoose } from "../groceryReview/api";
 import { AlreadyHave } from "../pantry/AlreadyHave";
 import { useSetPantry } from "../pantry/api";
-import { cx } from "../../lib/cx";
-import { ReceiptTotalsLine } from "../receipts/ReceiptShare";
 import { ScanReceiptModal } from "../receipts/ScanReceiptModal";
 import { AddItem } from "./AddItem";
-import { AlsoAt, ItemList, type Row } from "./ItemList";
-import { SectionOrder, StorePicker } from "./StorePicker";
-import {
-  useAddItem,
-  useCheckItem,
-  useDeleteItem,
-  useGenerate,
-  usePinIngredient,
-  useRankItem,
-  useRefreshPrices,
-  useShoppingWeek,
-  useUpdateList,
-} from "./queries";
+import { Fold } from "./Fold";
+import { ItemList, ItemRows } from "./ItemList";
+import { useAddItem, useCheckItem, useDeleteItem, useGenerate, useMoveItems, useShoppingWeek, useUpdateList } from "./queries";
+import { SectionOrder } from "./SectionOrder";
+import { OrderDone, WhichStore } from "./StoreSheets";
+import { listAsText, ordersOnline, storeLists, storeTab, type StoreList } from "./storeView";
 
-const SORTS: Array<[ShoppingSort, string]> = [
-  ["aisle", "Aisle"],
-  ["alpha", "A–Z"],
-  ["manual", "My order"],
-  ["smart", "Smart"],
-];
+const TAB_KEY = "chef.shop.store";
 
-function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: Array<[T, string]>;
-  value: T;
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="grid gap-0.5 rounded-full bg-surface-2 p-[3px]"
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
-    >
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={v === value}
-          onClick={() => onChange(v)}
-          className={cx(
-            "min-h-11 truncate rounded-full px-1 text-sm font-bold transition-colors",
-            v === value ? "bg-surface text-text shadow-card" : "text-muted",
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
+function savedTab(): number | null {
+  try {
+    const v = Number(localStorage.getItem(TAB_KEY));
+    return Number.isInteger(v) && v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTab(storeId: number) {
+  try {
+    localStorage.setItem(TAB_KEY, String(storeId));
+  } catch {
+    // Private mode: the tab just isn't remembered.
+  }
 }
 
 export function ShoppingPage() {
@@ -80,6 +46,7 @@ export function ShoppingPage() {
   const weekId = params.get("week") ?? defaultShoppingWeek(new Date());
   const week = useShoppingWeek(weekId);
   const generate = useGenerate(weekId);
+  const update = useUpdateList(weekId);
 
   const goWeek = (days: number) => {
     const next = new URLSearchParams(params);
@@ -87,56 +54,30 @@ export function ShoppingPage() {
     setParams(next, { replace: true });
   };
 
-  const prices = useRefreshPrices(weekId);
-  const [tripIndex, setTripIndex] = useState(0);
+  const [tab, setTab] = useState<number | null>(savedTab);
+  const [adding, setAdding] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const [editingAisles, setEditingAisles] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const [receiptNote, setReceiptNote] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
-  const hasList = !!week.data && week.data.lists.length > 0;
-  const list = hasList ? week.data.lists[Math.min(tripIndex, week.data.lists.length - 1)] : null;
-  const store = (list && week.data?.stores.find((s) => s.id === list.storeId)) ?? null;
+  const list = week.data?.lists[0] ?? null;
+  const stores = week.data?.stores ?? [];
+  const store = stores.find((s) => s.id === tab) ?? stores[0] ?? null;
+  const pick = (storeId: number) => {
+    setTab(storeId);
+    saveTab(storeId);
+    setNote(null);
+  };
 
-  // Checking items is the job here, so there is no primary button: list
-  // upkeep sits behind the more-actions button.
   const menu: MenuItem[] = [];
-  if (hasList) {
-    menu.push({
-      label: generate.isPending ? "Rebuilding…" : "Rebuild list",
-      hint: "From the recipes planned this week",
-      icon: RefreshCw,
-      onSelect: () => generate.mutate(undefined),
-      disabled: generate.isPending,
-    });
-    menu.push({
-      label: "Two trips",
-      hint: "Fresh things for Thu–Sat on a midweek trip",
-      icon: Split,
-      checked: week.data.twoTrips,
-      disabled: generate.isPending,
-      onSelect: () => {
-        setTripIndex(0);
-        generate.mutate(!week.data.twoTrips);
-      },
-    });
-    menu.push({
-      label: "Estimate prices",
-      hint: "For store totals",
-      icon: Tag,
-      onSelect: () => prices.mutate(),
-      disabled: prices.isPending,
-    });
-    if (store)
-      menu.push({ label: `Change ${store.name}'s aisle order`, icon: ArrowDownUp, onSelect: () => setEditingAisles(true) });
+  if (list && store) {
+    menu.push({ label: "Which store", hint: `Move items between ${stores.map((s) => s.name).join(" and ")}`, icon: StoreIcon, onSelect: () => setChoosing(true) });
+    menu.push({ label: "Sort by aisle", icon: ArrowDownUp, checked: list.sort !== "alpha", onSelect: () => update.mutate({ listId: list.id, sort: "aisle" }) });
+    menu.push({ label: "Sort A–Z", icon: SortAsc, checked: list.sort === "alpha", onSelect: () => update.mutate({ listId: list.id, sort: "alpha" }) });
+    menu.push({ label: `Change ${store.name}'s aisle order`, icon: ArrowDownUp, onSelect: () => setEditingAisles(true) });
   }
   if (week.data) menu.push({ label: "Scan a receipt", hint: "Real prices from a photo", icon: ReceiptText, onSelect: () => setScanning(true) });
-  const priceNote = prices.isPending
-    ? "Estimating prices…"
-    : prices.isError
-      ? "Couldn't estimate prices."
-      : prices.isSuccess && prices.data.estimated === 0
-        ? "No prices came back. Try again later."
-        : receiptNote;
 
   return (
     <>
@@ -152,7 +93,20 @@ export function ShoppingPage() {
         </div>
         <div className="flex items-center justify-between gap-3">
           <h1 className="m-0 text-3xl">Shopping list</h1>
-          {menu.length > 0 && <OverflowMenu items={menu} title="Shopping list" />}
+          <div className="flex items-center gap-1">
+            {list && (
+              <button
+                type="button"
+                aria-label={adding ? "Close add an item" : "Add an item"}
+                aria-expanded={adding}
+                onClick={() => setAdding(!adding)}
+                className="pressable grid size-11 place-items-center rounded-full bg-surface-2 text-text"
+              >
+                {adding ? <X size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+              </button>
+            )}
+            {menu.length > 0 && <OverflowMenu items={menu} title="Shopping list" />}
+          </div>
         </div>
       </header>
       <div className="px-4">
@@ -160,7 +114,7 @@ export function ShoppingPage() {
           <StateMessage title="Loading the list…" />
         ) : week.isError ? (
           <StateMessage title="Couldn't load the list">{week.error.message}</StateMessage>
-        ) : !hasList ? (
+        ) : !list || !store ? (
           <Card className="grid justify-items-start gap-3 p-4">
             <p className="m-0">No list for this week yet. Build it from the recipes planned for {formatWeekRange(weekId)}.</p>
             <Button onClick={() => generate.mutate(undefined)} disabled={generate.isPending}>
@@ -169,14 +123,17 @@ export function ShoppingPage() {
             {generate.isError && <p className="m-0 text-sm font-semibold text-danger">{generate.error.message}</p>}
           </Card>
         ) : (
-          <WeekLists
+          <StoreLists
             week={week.data}
-            list={list!}
             store={store}
-            onTrip={setTripIndex}
+            onPick={pick}
+            adding={adding}
+            choosing={choosing}
+            onChoosing={setChoosing}
             editingAisles={editingAisles}
             onEditAisles={setEditingAisles}
-            note={generate.isPending ? "Rebuilding the list…" : priceNote}
+            note={note}
+            onNote={setNote}
           />
         )}
       </div>
@@ -185,9 +142,9 @@ export function ShoppingPage() {
           open
           onClose={() => setScanning(false)}
           stores={week.data.stores}
-          defaultStoreId={list?.storeId ?? null}
+          defaultStoreId={store?.id ?? null}
           onSaved={(r, at) =>
-            setReceiptNote(
+            setNote(
               `Saved ${r.saved} ${r.saved === 1 ? "price" : "prices"}${at ? ` for ${at.name}` : ""} from the receipt` +
                 (r.keptManual ? `, kept ${r.keptManual} you set yourself.` : "."),
             )
@@ -198,137 +155,145 @@ export function ShoppingPage() {
   );
 }
 
-function WeekLists({
+function StoreTabs({ lists, active, onPick }: { lists: StoreList[]; active: Store; onPick: (storeId: number) => void }) {
+  return (
+    <div role="tablist" aria-label="Store" className="grid auto-cols-fr grid-flow-col gap-0.5 rounded-full bg-surface-2 p-[3px]">
+      {lists.map(({ store, left }) => {
+        const { title, count } = storeTab(store, left);
+        const on = store.id === active.id;
+        return (
+          <button
+            key={store.id}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onPick(store.id)}
+            className={cx("grid min-h-12 rounded-full px-1 py-1 leading-tight transition-colors", on ? "bg-surface text-text shadow-card" : "text-muted")}
+          >
+            <span className="truncate text-[15px] font-bold">{title}</span>
+            <span className="text-xs font-semibold">{count}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function StoreLists({
   week,
-  list,
   store,
-  onTrip,
+  onPick,
+  adding,
+  choosing,
+  onChoosing,
   editingAisles,
   onEditAisles,
   note,
+  onNote,
 }: {
   week: ShoppingWeekResponse;
-  list: ShoppingListView;
-  store: ShoppingWeekResponse["stores"][number] | null;
-  onTrip: (i: number) => void;
+  store: Store;
+  onPick: (storeId: number) => void;
+  adding: boolean;
+  choosing: boolean;
+  onChoosing: (on: boolean) => void;
   editingAisles: boolean;
   onEditAisles: (on: boolean) => void;
   note: string | null;
+  onNote: (note: string | null) => void;
 }) {
-  const update = useUpdateList(week.weekId);
+  const list = week.lists[0]!;
   const check = useCheckItem(week.weekId);
-  const rank = useRankItem(week.weekId);
   const add = useAddItem(week.weekId);
   const remove = useDeleteItem(week.weekId);
-  const pin = usePinIngredient(week.weekId);
+  const move = useMoveItems(week.weekId);
   const pantry = useSetPantry();
   const choose = useChoose(week.weekId);
-  const chooseFor = (item: ShoppingItemView, choice: "get" | "skip") => choose.mutate([{ key: itemKey(item.ingredientId, item.name), choice }]);
+  const [finishing, setFinishing] = useState(false);
 
-  // Items already in the pantry sit in a collapsed group at the end, out of the counts.
   const { toBuy, have } = useMemo(() => splitAlreadyHave(list.items), [list.items]);
-  const rows: Row[] = useMemo(() => toBuy.map((i) => ({ ...i, checked: i.checkedAt !== null })), [toBuy]);
-  // Items pinned to another store go in "Also at <store>" groups at the end.
-  const split = useMemo(() => groupByStore(rows, list.storeId, week.stores.map((s) => s.id)), [rows, list.storeId, week.stores]);
-  const groups = useMemo(() => sortItems(split.main, list.sort, store, list.learned), [split.main, list.sort, store, list.learned]);
-  const also = split.also.flatMap(({ storeId, items }) => {
-    const at = week.stores.find((s) => s.id === storeId);
-    if (!at) return [];
-    // One flat list per store, in that store's aisle order (or A-Z / my order).
-    const mode = list.sort === "smart" ? "aisle" : list.sort;
-    const sorted = sortItems(items, mode, at).flatMap((g) => g.items);
-    const total = list.pinnedTotals.find((t) => t.storeId === storeId);
-    return [{ store: at, items: sorted, cents: total && total.priced > 0 ? total.cents : null }];
-  });
+  const lists = useMemo(() => storeLists(toBuy, week.stores, list.sort), [toBuy, week.stores, list.sort]);
+  const here = lists.find((l) => l.store.id === store.id) ?? lists[0]!;
+  const online = ordersOnline(here.store);
+  const elsewhere = week.stores.find((s) => s.id !== here.store.id && !ordersOnline(s)) ?? null;
+  const leftItems = here.groups.flatMap((g) => g.items);
+
   const rowProps = {
     recipes: week.recipes,
-    stores: week.stores,
-    reorder: list.sort === "manual",
-    onCheck: (item: Row, checked: boolean) => item.id > 0 && check.mutate({ id: item.id, checked }),
-    onRemove: (item: Row) => item.id > 0 && remove.mutate(item.id),
-    onMove: (item: Row, manualRank: number) => rank.mutate({ id: item.id, manualRank, previous: item.manualRank }),
-    onPin: (item: Row, storeId: number | null) =>
-      item.ingredientId != null && pin.mutate({ ingredientId: item.ingredientId, storeId }),
-    onUsedUp: (item: Row) => item.ingredientId != null && pantry.mutate({ ingredientId: item.ingredientId, onHand: false }),
-    onSkip: (item: Row) => chooseFor(item, "skip"),
+    store: here.store,
+    inStore: !online,
+    onCheck: (item: ShoppingItemView, checked: boolean) => item.id > 0 && check.mutate({ id: item.id, checked }),
+    onRemove: (item: ShoppingItemView) => item.id > 0 && remove.mutate(item.id),
   };
-  const done = rows.filter((r) => r.checked).length;
-  const total = toBuyCount(list.items);
-  const recipeCount = new Set(rows.flatMap((r) => r.recipeIds)).size;
-  const learnedNothing = Object.keys(list.learned.sections).length === 0;
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(listAsText(here, formatWeekRange(week.weekId)));
+      onNote(`Copied ${here.left} ${here.left === 1 ? "item" : "items"}`);
+    } catch {
+      onNote("Couldn't copy the list.");
+    }
+  };
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-2.5">
-        {week.twoTrips && (
-          <Segmented
-            label="Trip"
-            options={week.lists.map((l, i) => [String(i), `${l.trip === "midweek" ? "Midweek" : "Weekend"} · ${l.items.filter((x) => x.checkedAt === null && !x.onHand).length}`])}
-            value={String(week.lists.indexOf(list))}
-            onChange={(v) => onTrip(Number(v))}
-          />
-        )}
-        <StorePicker stores={week.stores} list={list} onPick={(storeId) => update.mutate({ listId: list.id, storeId })} />
-        <ReceiptTotalsLine list={list} storeName={store?.name} />
-        {note && (
-          <p className="m-0 px-1 text-sm text-muted" role="status">
-            {note}
-          </p>
-        )}
-      </div>
+      <StoreTabs lists={lists} active={here.store} onPick={onPick} />
 
-      <div className="grid gap-1.5">
-        <div className="flex items-center justify-between text-[13px] font-semibold tabular-nums text-muted">
-          <span>
-            {done} of {total} in the cart
-          </span>
-          {recipeCount > 0 && <span>{recipeCount === 1 ? "1 recipe" : `${recipeCount} recipes`}</span>}
-        </div>
-        <div
-          className="h-2 overflow-hidden rounded-full bg-surface-2"
-          role="progressbar"
-          aria-label="In the cart"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={done}
-        >
-          <div
-            className="h-full rounded-full bg-accent transition-[width] duration-200 motion-reduce:transition-none"
-            style={{ width: `${total ? (done / total) * 100 : 0}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="grid gap-1.5">
-        <Segmented label="Sort list" options={SORTS} value={list.sort} onChange={(sort) => update.mutate({ listId: list.id, sort })} />
-        {list.sort === "smart" && learnedNothing && (
-          <p className="m-0 px-1 text-sm text-muted">Aisle order for now. Smart learns your route after a couple of trips.</p>
-        )}
-        {list.sort === "manual" && <p className="m-0 px-1 text-sm text-muted">Drag the handles to put the list in your order.</p>}
-      </div>
-
-      {editingAisles && store && <SectionOrder key={store.id} weekId={week.weekId} store={store} onDone={() => onEditAisles(false)} />}
-
-      <AddItem onAdd={(item) => add.mutate({ listId: list.id, ...item })} />
-
-      {rows.length === 0 && have.length === 0 ? (
-        <StateMessage title="Nothing to buy">Plan some recipes for this week, then tap Update. Or add items above.</StateMessage>
-      ) : (
-        <>
-          {split.main.length > 0 && <ItemList groups={groups} {...rowProps} />}
-          {also.map((a) => (
-            <AlsoAt key={a.store.id} store={a.store} cents={a.cents} items={a.items} {...rowProps} />
-          ))}
-          <AlreadyHave
-            items={have}
-            onNeed={(item) =>
-              item.haveThisWeek
-                ? chooseFor(item, "get")
-                : item.ingredientId != null && pantry.mutate({ ingredientId: item.ingredientId, onHand: false })
-            }
-          />
-        </>
+      {adding && (
+        <AddItem
+          placeholder={`Add to ${here.store.name}`}
+          onAdd={(item) => add.mutate({ listId: list.id, ...item, storeId: here.store.id })}
+        />
       )}
+
+      {online && here.left > 0 && (
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={copy} className="pressable inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-surface-2 px-4 text-sm font-bold">
+            <Copy size={16} aria-hidden="true" />
+            Copy list
+          </button>
+          {!note && <span className="text-[13px] leading-tight text-muted">The magnifier opens {here.store.name}'s search for that item.</span>}
+        </div>
+      )}
+      {note && (
+        <p className="m-0 px-1 text-sm font-semibold text-muted" role="status">
+          {note}
+        </p>
+      )}
+
+      {editingAisles && <SectionOrder key={here.store.id} weekId={week.weekId} store={here.store} onDone={() => onEditAisles(false)} />}
+
+      {here.left === 0 && here.inCart.length === 0 ? (
+        <StateMessage title={`Nothing for ${here.store.name}`}>
+          {toBuy.length > 0 ? "Everything this week is on the other list." : "Plan some recipes for this week, or add an item with +."}
+        </StateMessage>
+      ) : here.left === 0 ? (
+        <p className="m-0 px-1 font-semibold">{online ? `The ${here.store.name} order is done.` : `Everything from ${here.store.name} is in the cart.`}</p>
+      ) : (
+        <ItemList groups={here.groups} {...rowProps} />
+      )}
+
+      <Fold title={online ? "In the order" : "In the cart"} count={here.inCart.length}>
+        <div className="overflow-hidden rounded-card bg-surface shadow-card">
+          <ItemRows items={here.inCart} {...rowProps} />
+        </div>
+      </Fold>
+
+      {online && here.left > 0 && here.inCart.length > 0 && (
+        <Button variant="secondary" onClick={() => setFinishing(true)} className="w-full">
+          Done with the order
+        </Button>
+      )}
+
+      <AlreadyHave
+        items={have}
+        onNeed={(item) =>
+          item.haveThisWeek
+            ? choose.mutate([{ key: itemKey(item.ingredientId, item.name), choice: "get" }])
+            : item.ingredientId != null && pantry.mutate({ ingredientId: item.ingredientId, onHand: false })
+        }
+      />
+
       {week.skipped.length > 0 && (
         <p className="m-0 px-1 text-sm text-muted">
           Skipped this week: {week.skipped.join(", ")}.{" "}
@@ -336,6 +301,27 @@ function WeekLists({
             Change
           </Link>
         </p>
+      )}
+
+      {finishing && (
+        <OrderDone
+          store={here.store}
+          left={leftItems}
+          to={elsewhere}
+          onClose={() => setFinishing(false)}
+          onMove={() => {
+            if (elsewhere) move.mutate({ items: leftItems.map((i) => ({ id: i.id, storeId: elsewhere.id })), remember: false });
+            setFinishing(false);
+          }}
+        />
+      )}
+      {choosing && (
+        <WhichStore
+          items={toBuy}
+          stores={week.stores}
+          onClose={() => onChoosing(false)}
+          onMove={(item, storeId) => move.mutate({ items: [{ id: item.id, storeId }], remember: true })}
+        />
       )}
     </div>
   );

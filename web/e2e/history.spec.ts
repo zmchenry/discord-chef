@@ -43,3 +43,17 @@ test("an eaten recipe's title opens it; an ate-out shows what was planned", asyn
   await page.getByRole("link", { name: recipe.title }).click();
   await expect(page).toHaveURL(`/recipes/${recipe.id}`);
 });
+
+test("at 1280px the ••• menu on a card's last row isn't clipped by the card", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/history");
+  const list = page.locator("section ul").first();
+  await list.getByRole("button", { name: /^Change / }).last().click();
+  const menu = page.getByRole("menu");
+  const items = menu.getByRole("menuitemcheckbox");
+  await expect(items.first()).toBeVisible();
+  const last = (await items.last().boundingBox())!;
+  const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[role="menu"]') !== null, [last.x + last.width / 2, last.y + last.height / 2]);
+  expect(hit).toBe(true);
+  expect(last.y + last.height).toBeLessThanOrEqual(800);
+});

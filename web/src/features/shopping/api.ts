@@ -1,6 +1,5 @@
 import type { z } from "zod";
 
-import { priceRefreshResponseSchema } from "../../../../shared/prices";
 import { errorResponseSchema, ingredientListResponseSchema } from "../../../../shared/schema";
 import {
   pinnedIngredientSchema,
@@ -11,6 +10,7 @@ import {
   storeSectionsSchema,
   type AddShoppingItem,
   type GenerateShoppingInput,
+  type ItemStoresInput,
   type ShoppingItemPatch,
   type ShoppingListUpdate,
 } from "../../../../shared/shopping";
@@ -44,6 +44,8 @@ export const shoppingApi = {
   generate: (weekId: string, input: GenerateShoppingInput = {}) =>
     send(shoppingWeekResponseSchema, `/weeks/${weekId}/shopping/generate`, "POST", input),
   patchItem: (id: number, patch: ShoppingItemPatch) => send(shoppingItemViewSchema, `/shopping/items/${id}`, "PATCH", patch),
+  moveItems: (weekId: string, input: ItemStoresInput) =>
+    send(shoppingWeekResponseSchema, `/weeks/${weekId}/shopping/stores`, "PUT", input),
   deleteItem: (id: number) => send(shoppingWeekResponseSchema, `/shopping/items/${id}`, "DELETE"),
   addItem: (listId: number, input: AddShoppingItem) =>
     send(shoppingWeekResponseSchema, `/shopping/lists/${listId}/items`, "POST", input),
@@ -63,5 +65,4 @@ export const shoppingApi = {
   setIngredientStore: (ingredientId: number, storeId: number | null) =>
     send(pinnedIngredientSchema, `/ingredients/${ingredientId}/store`, "PUT", { storeId }),
   storePins: (signal?: AbortSignal) => send(storePinsResponseSchema, "/store-pins", "GET", undefined, signal).then((r) => r.pins),
-  refreshPrices: (weekId: string) => send(priceRefreshResponseSchema, "/prices/refresh", "POST", { weekId }),
 };

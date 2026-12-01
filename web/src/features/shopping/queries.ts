@@ -1,11 +1,11 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import type { ShoppingSort } from "../../../../shared/schema";
-import type { ShoppingItemView, ShoppingWeekResponse } from "../../../../shared/shopping";
+import type { ItemStoresInput, ShoppingItemView, ShoppingWeekResponse } from "../../../../shared/shopping";
 import { shoppingApi } from "./api";
 
 // Every write updates the cached week first (optimistic), so a tap never
-// waits on the network. Checks and reorders do not refetch on success: the
+// waits on the network. Checks do not refetch on success: the
 // server's answer matches what is already on screen, and merging it could
 // undo a newer tap. A failed write puts back only what it changed.
 
@@ -49,20 +49,6 @@ export function useCheckItem(weekId: string) {
   });
 }
 
-export function useRankItem(weekId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationKey: MUTATION_KEY,
-    mutationFn: ({ id, manualRank }: { id: number; manualRank: number; previous: number | null }) =>
-      shoppingApi.patchItem(id, { manualRank }),
-    onMutate: async ({ id, manualRank }) => {
-      await qc.cancelQueries({ queryKey: shoppingKey(weekId) });
-      editItem(qc, weekId, id, (i) => ({ ...i, manualRank }));
-    },
-    onError: (_err, { id, previous }) => editItem(qc, weekId, id, (i) => ({ ...i, manualRank: previous })),
-  });
-}
-
 // Writes whose answer is the whole week: it replaces the cache.
 function useWeekWrite<V>(weekId: string, fn: (v: V) => Promise<ShoppingWeekResponse>, optimistic?: (week: ShoppingWeekResponse, v: V) => ShoppingWeekResponse) {
   const qc = useQueryClient();
@@ -80,27 +66,16 @@ function useWeekWrite<V>(weekId: string, fn: (v: V) => Promise<ShoppingWeekRespo
   });
 }
 
-// "Estimate prices": waits for the estimates, then refetches the week so
-// the store totals appear.
-export function useRefreshPrices(weekId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => shoppingApi.refreshPrices(weekId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: shoppingKey(weekId) }),
-  });
-}
-
-export const useGenerate = (weekId: string) =>
-  useWeekWrite(weekId, (twoTrips?: boolean) => shoppingApi.generate(weekId, { twoTrips }));
+export const useGenerate = (weekId: string) => useWeekWrite(weekId, () => shoppingApi.generate(weekId));
 
 let tempId = -1;
 
 export const useAddItem = (weekId: string) =>
   useWeekWrite(
     weekId,
-    ({ listId, name, ingredientId }: { listId: number; name?: string; ingredientId?: number; section?: string | null }) =>
-      shoppingApi.addItem(listId, ingredientId !== undefined ? { ingredientId } : { name }),
-    (week, { listId, name, section }) => ({
+    ({ listId, name, ingredientId, storeId }: { listId: number; name?: string; ingredientId?: number; section?: string | null; storeId: number }) =>
+      shoppingApi.addItem(listId, ingredientId !== undefined ? { ingredientId, storeId } : { name, storeId }),
+    (week, { listId, name, section, storeId }) => ({
       ...week,
       lists: week.lists.map((l) => {
         if (l.id !== listId) return l;
@@ -119,7 +94,7 @@ export const useAddItem = (weekId: string) =>
           manualRank: rank,
           checkedAt: null,
           checkedBy: null,
-          storeId: null,
+          storeId,
           replaces: [],
         };
         return { ...l, items: [...l.items, item] };
@@ -132,6 +107,22 @@ export const useDeleteItem = (weekId: string) =>
     weekId,
     (id: number) => shoppingApi.deleteItem(id),
     (week, id) => ({ ...week, lists: week.lists.map((l) => ({ ...l, items: l.items.filter((i) => i.id !== id) })) }),
+  );
+
+export const useMoveItems = (weekId: string) =>
+  useWeekWrite(
+    weekId,
+    (input: ItemStoresInput) => shoppingApi.moveItems(weekId, input),
+    (week, { items }) => ({
+      ...week,
+      lists: week.lists.map((l) => ({
+        ...l,
+        items: l.items.map((i) => {
+          const to = items.find((m) => m.id === i.id)?.storeId;
+          return to === undefined || to === i.storeId ? i : { ...i, storeId: to, checkedAt: null, checkedBy: null };
+        }),
+      })),
+    }),
   );
 
 export const useUpdateList = (weekId: string) =>

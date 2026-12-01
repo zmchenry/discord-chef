@@ -14,7 +14,7 @@ describe("OverflowMenu", () => {
       <OverflowMenu
         items={[
           { label: "Edit", icon: Pencil, onSelect: edit },
-          { label: "Two trips", icon: Tag, onSelect: () => {}, checked: true },
+          { label: "Sort A–Z", icon: Tag, onSelect: () => {}, checked: true },
           { label: "Delete", icon: Trash2, onSelect: del, destructive: true },
         ]}
       />,
@@ -25,7 +25,7 @@ describe("OverflowMenu", () => {
     await user.click(button);
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("menuitem", { name: "Edit" })).toHaveFocus();
-    expect(screen.getByRole("menuitemcheckbox", { name: /Two trips/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemcheckbox", { name: /Sort A–Z/ })).toHaveAttribute("aria-checked", "true");
 
     await user.keyboard("{ArrowUp}");
     expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveFocus();
@@ -39,5 +39,35 @@ describe("OverflowMenu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(button).toHaveFocus();
     expect(edit).not.toHaveBeenCalled();
+  });
+});
+
+describe("ActionMenu on desktop", () => {
+  const desktop = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  it("opens outside a clipping card, above the button when there's no room below", async () => {
+    desktop();
+    const user = userEvent.setup();
+    render(
+      <div data-testid="card" style={{ overflow: "hidden" }}>
+        <OverflowMenu items={[{ label: "Edit", icon: Pencil, onSelect: () => {} }]} />
+      </div>,
+    );
+    const button = screen.getByRole("button", { name: "More actions" });
+    button.getBoundingClientRect = () => ({ top: 740, bottom: 765, left: 900, right: 944, width: 44, height: 25, x: 900, y: 740, toJSON: () => ({}) });
+
+    await user.click(button);
+    const menu = screen.getByRole("menu");
+    expect(screen.getByTestId("card")).not.toContainElement(menu);
+    const popover = menu.closest(".fixed") as HTMLElement;
+    expect(popover.style.bottom).toBe(`${window.innerHeight - 740 + 4}px`);
+    expect(popover.style.right).toBe(`${window.innerWidth - 944}px`);
+    vi.unstubAllGlobals();
   });
 });

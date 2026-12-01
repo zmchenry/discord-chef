@@ -10,7 +10,13 @@ import { shoppingApi } from "./api";
 // "Add an item" with autocomplete. Staples come first (filtered locally, so
 // they appear as you type), then catalog matches. Focusing the empty field
 // lists the staples, so household things are two taps away.
-export function AddItem({ onAdd }: { onAdd: (item: { name: string; ingredientId?: number; section?: string | null }) => void }) {
+export function AddItem({
+  onAdd,
+  placeholder = "Add an item or staple",
+}: {
+  onAdd: (item: { name: string; ingredientId?: number; section?: string | null }) => void;
+  placeholder?: string;
+}) {
   const id = useId();
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
@@ -58,7 +64,8 @@ export function AddItem({ onAdd }: { onAdd: (item: { name: string; ingredientId?
           type="text"
           autoComplete="off"
           enterKeyHint="done"
-          placeholder="Add an item or staple"
+          placeholder={placeholder}
+          autoFocus
           value={text}
           role="combobox"
           aria-expanded={showList}

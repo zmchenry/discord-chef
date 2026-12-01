@@ -3,73 +3,10 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 
 import type { Store } from "../../../../shared/schema";
-import type { ShoppingListView, ShoppingWeekResponse } from "../../../../shared/shopping";
-import { MIN_PRICED_SHARE } from "../../../../shared/shopping/store";
+import type { ShoppingWeekResponse } from "../../../../shared/shopping";
 import { Card } from "../../components/ui";
-import { cx } from "../../lib/cx";
-import { totalTag } from "../receipts/share";
 import { shoppingApi } from "./api";
 import { shoppingKey } from "./queries";
-
-const dollars = (cents: number) => `$${Math.round(cents / 100)}`;
-
-// One store per trip. Each button shows the trip's estimated total at that
-// store once enough items have prices, and the cheapest is marked.
-export function StorePicker({
-  stores,
-  list,
-  onPick,
-}: {
-  stores: Store[];
-  list: ShoppingListView;
-  onPick: (storeId: number) => void;
-}) {
-  const totalFor = (storeId: number) => {
-    const t = list.totals.find((x) => x.storeId === storeId);
-    return t && t.total > 0 && t.priced / t.total >= MIN_PRICED_SHARE ? t.cents : null;
-  };
-  const rec = list.recommendation;
-  const current = totalFor(list.storeId);
-  const recStore = rec && rec.storeId !== list.storeId ? stores.find((s) => s.id === rec.storeId) : undefined;
-
-  return (
-    <div className="grid gap-1.5">
-      <div role="radiogroup" aria-label="Store for this trip" className="grid grid-cols-3 gap-2">
-        {stores.map((s) => {
-          const selected = s.id === list.storeId;
-          const total = totalFor(s.id);
-          return (
-            <button
-              key={s.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              onClick={() => onPick(s.id)}
-              className={cx(
-                "pressable grid min-h-12 content-center rounded-sm px-2 py-1 text-center",
-                selected ? "bg-primary text-on-primary" : "bg-surface-2 text-text",
-              )}
-            >
-              <span className="font-bold leading-tight">{s.name}</span>
-              {total !== null && (
-                <span className={cx("text-xs font-semibold leading-tight", !selected && "text-muted")}>
-                  {dollars(total)}
-                  {totalTag(list.totals.find((x) => x.storeId === s.id))}
-                  {rec?.storeId === s.id ? " · lowest" : ""}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      {recStore && rec && current !== null && current > rec.cents && (
-        <p className="m-0 px-1 text-sm font-semibold text-accent">
-          {recStore.name} is about {dollars(current - rec.cents)} cheaper for this trip (est.).
-        </p>
-      )}
-    </div>
-  );
-}
 
 // The store's walking order, one section at a time.
 export function SectionOrder({ weekId, store, onDone }: { weekId: string; store: Store; onDone: () => void }) {
