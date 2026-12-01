@@ -16,7 +16,9 @@ test("Liz builds the Walmart order, and what Walmart didn't have goes on the Pub
   await expect(publix).toContainText("1 to get");
   await expect(page.getByRole("group", { name: "Sort list" })).toHaveCount(0);
   await expect(page.getByRole("combobox")).toHaveCount(0);
-  await expect(page.getByText("Already have · 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Already have · 3/ })).toBeVisible();
+  const main = (await page.locator("main").boundingBox())!;
+  expect((await page.getByRole("button", { name: /Already have · 3/ }).boundingBox())!.width).toBeLessThanOrEqual(main.width);
 
   await expect(page.getByRole("link", { name: "Find Bell peppers at Walmart" })).toHaveAttribute(
     "href",

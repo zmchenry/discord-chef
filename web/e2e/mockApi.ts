@@ -255,6 +255,8 @@ function shoppingWeek(start: string): ShoppingWeekResponse {
           item("soba noodles", "8 oz", "Pantry", 1),
           item("sliced deli turkey", "20 oz", "Deli", 2),
           item("kosher salt", "", "Pantry", 1, { amount: null, onHand: true }),
+          item("extra virgin olive oil", "1 tbsp", "Pantry", 1, { onHand: true }),
+          item("shredded mexican cheese blend", "¾ cup", "Dairy & Eggs", 1, { onHand: true }),
         ],
         totals: [],
         pinnedTotals: [],

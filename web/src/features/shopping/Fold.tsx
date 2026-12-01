@@ -20,14 +20,14 @@ export function Fold({
   const bodyId = useId();
   if (count === 0) return null;
   return (
-    <section className="grid gap-1.5" aria-label={title}>
+    <section className="grid min-w-0 gap-1.5" aria-label={title}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={() => setOpen(!open)}
         className={cx(
-          "pressable flex min-h-12 items-center justify-between gap-3 rounded-md px-3.5 text-left text-[15px] text-muted",
+          "pressable flex min-h-12 min-w-0 items-center justify-between gap-3 rounded-md px-3.5 text-left text-[15px] text-muted",
           quiet ? "border border-dashed border-border" : "bg-surface",
         )}
       >
