@@ -22,7 +22,7 @@ export function PlanToday({ week, day }: { week: WeekView; day: TodayDay }) {
           {shortDate(week.id)} – {shortDate(addDays(week.id, 6))} · {picked} of 7 dinners picked
         </p>
       </TodayHeader>
-      <div className="grid gap-3 px-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4">
         <Card className="overflow-hidden">
           <ul className="m-0 grid list-none divide-y divide-border p-0" aria-label="Dinners">
             {week.days.map((d) => {

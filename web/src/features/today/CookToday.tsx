@@ -39,7 +39,7 @@ export function CookToday({ day, thisWeek, nextWeek }: { day: TodayDay; thisWeek
   return (
     <>
       <TodayHeader eyebrow={eyebrow} title={title} />
-      <div className="grid gap-3 px-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 px-4">
         {recipe.isError && <p className="m-0 text-sm font-semibold text-danger">Couldn't load the recipe: {recipe.error.message}</p>}
         {tonight.kind === "loading" && <p className="m-0 text-muted">Loading the recipe…</p>}
         {(tonight.kind === "cook" || tonight.kind === "no-steps") && (

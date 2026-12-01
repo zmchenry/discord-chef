@@ -85,10 +85,12 @@ export function useRefreshInsights() {
   });
 }
 
+export const logMeal = (input: MealLogInput) => request(historyEntrySchema, "/history/log", { method: "PUT", body: input });
+
 export function useLogMeal() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: MealLogInput) => request(historyEntrySchema, "/history/log", { method: "PUT", body: input }),
+    mutationFn: logMeal,
     onSuccess: () => qc.invalidateQueries({ queryKey: historyKeys.all }),
   });
 }
