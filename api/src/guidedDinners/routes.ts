@@ -3,27 +3,32 @@ import { zValidator } from '@hono/zod-validator'
 import type { ZodTypeAny } from 'zod'
 
 import {
+  addBreakfastInputSchema,
   breakfastLunchInputSchema,
   fillBreakfastLunchInputSchema,
   type BreakfastLunchSettings,
+  type BreakfastOption,
+  type BreakfastOptions,
+  type FillBreakfastLunchInput,
   type FillBreakfastLunchResponse,
   type RecipeRef,
 } from '../../../shared/guidedDinners'
 import {
-  defaultRotation,
+  defaultBreakfastLists,
   defaultStaples,
   dinnerBefore,
   fillBreakfastLunch,
+  LIST_MAX,
+  MAKE_AHEAD_TAG,
   type BLRecipe,
+  type BreakfastLists,
 } from '../../../shared/planning/breakfastLunch'
+import type { Meal } from '../../../shared/schema'
 import { addDays, weekDates, weekIdSchema } from '../../../shared/planningApi'
 import type { ErrorResponse } from '../../../shared/schema'
 import { getSetting, setSetting, totalMinutes, upsertSlotStatement } from '../planning/db'
 import { loadWeek, weekView } from '../planning/routes'
 import { requireSession, type AppEnv } from '../session'
-
-// The guided week: breakfast and lunch rules (dinners are picked by hand
-// through the planning routes) and their settings. Mounted under /api.
 
 const guided = new Hono<AppEnv>()
 guided.use('/weeks/*', requireSession)
@@ -35,9 +40,9 @@ const validJson = <T extends ZodTypeAny>(schema: T) =>
     if (!r.success) return bad(c, r.error.issues)
   })
 
-const ROTATION = 'breakfast_rotation'
+const BREAKFASTS = 'breakfast_lists'
 const STAPLES = 'lunch_staples'
-const CURSOR = 'breakfast_cursor'
+const NO_WEEK_YET = '9999-12-31'
 
 function parseJson<T>(s: string | null): T | null {
   try {
@@ -46,23 +51,23 @@ function parseJson<T>(s: string | null): T | null {
     return null
   }
 }
-const parseIds = (s: string | null): string[] => {
-  const v = parseJson<unknown>(s)
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
-}
+const ids = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+const days = (v: unknown): number[] =>
+  Array.isArray(v) ? v.filter((x): x is number => Number.isInteger(x) && x >= 0 && x <= 6) : []
 
 type Row = BLRecipe & { icon: string | null }
 
-// Every active recipe with what the rules need: tags, time, servings, and how
-// often it has been planned.
-async function listRecipes(db: D1Database): Promise<Row[]> {
+async function listRecipes(db: D1Database, before: string = NO_WEEK_YET): Promise<Row[]> {
   const { results } = await db
     .prepare(
       `SELECT r.id, r.title, r.icon, r.servings, r.prep_minutes, r.cook_minutes,
          (SELECT json_group_array(t.tag) FROM recipe_tags t WHERE t.recipe_id = r.id) AS tags,
-         (SELECT count(*) FROM plan_slots ps WHERE ps.recipe_id = r.id) AS times
+         (SELECT count(*) FROM plan_slots ps WHERE ps.recipe_id = r.id) AS times,
+         (SELECT max(date(ps.week_id, '+' || ps.day || ' days')) FROM plan_slots ps
+           WHERE ps.recipe_id = r.id AND ps.meal = 'breakfast' AND ps.week_id < ?1) AS last_breakfast
        FROM recipes r WHERE r.archived_at IS NULL ORDER BY r.title`,
     )
+    .bind(before)
     .all<{
       id: string
       title: string
@@ -72,6 +77,7 @@ async function listRecipes(db: D1Database): Promise<Row[]> {
       cook_minutes: number | null
       tags: string
       times: number
+      last_breakfast: string | null
     }>()
   return results.map((r) => ({
     id: r.id,
@@ -79,22 +85,55 @@ async function listRecipes(db: D1Database): Promise<Row[]> {
     icon: r.icon,
     servings: r.servings,
     totalMinutes: totalMinutes(r.prep_minutes, r.cook_minutes),
-    tags: parseIds(r.tags),
+    tags: ids(parseJson(r.tags)),
     timesPlanned: r.times,
+    lastBreakfast: r.last_breakfast,
   }))
 }
 
-// The saved lists, or the defaults when none are saved (or none survive).
-async function effective(db: D1Database, recipes: Row[]) {
-  const ids = new Set(recipes.map((r) => r.id))
-  const rotation = parseIds(await getSetting(db, ROTATION)).filter((id) => ids.has(id))
-  const staples = parseIds(await getSetting(db, STAPLES)).filter((id) => ids.has(id))
+export async function breakfastLists(db: D1Database, recipes: BLRecipe[]): Promise<{ lists: BreakfastLists; isDefault: boolean }> {
+  const known = new Set(recipes.map((r) => r.id))
+  const saved = parseJson<Record<string, unknown>>(await getSetting(db, BREAKFASTS))
+  if (!saved) return { lists: defaultBreakfastLists(recipes), isDefault: true }
   return {
-    rotation: rotation.length ? rotation : defaultRotation(recipes),
+    lists: {
+      weekday: ids(saved.weekday).filter((id) => known.has(id)),
+      weekend: ids(saved.weekend).filter((id) => known.has(id)),
+      outDays: days(saved.outDays),
+    },
+    isDefault: false,
+  }
+}
+
+export async function breakfastIds(db: D1Database): Promise<string[]> {
+  const { lists } = await breakfastLists(db, await listRecipes(db))
+  return [...lists.weekday, ...lists.weekend]
+}
+
+async function effective(db: D1Database, recipes: Row[]) {
+  const known = new Set(recipes.map((r) => r.id))
+  const staples = ids(parseJson(await getSetting(db, STAPLES))).filter((id) => known.has(id))
+  const breakfasts = await breakfastLists(db, recipes)
+  return {
+    breakfasts: breakfasts.lists,
+    breakfastsAreDefault: breakfasts.isDefault,
     staples: staples.length ? staples : defaultStaples(recipes),
-    rotationIsDefault: rotation.length === 0,
     staplesIsDefault: staples.length === 0,
   }
+}
+
+const option = (r: Row): BreakfastOption => ({
+  id: r.id,
+  title: r.title,
+  icon: r.icon,
+  minutes: r.totalMinutes,
+  makeAhead: r.tags.includes(MAKE_AHEAD_TAG),
+  lastHad: r.lastBreakfast ?? null,
+})
+
+function options(recipes: Row[], list: string[]): BreakfastOption[] {
+  const byId = new Map(recipes.map((r) => [r.id, r]))
+  return list.flatMap((id) => (byId.has(id) ? [option(byId.get(id)!)] : []))
 }
 
 async function settings(db: D1Database): Promise<BreakfastLunchSettings> {
@@ -103,50 +142,92 @@ async function settings(db: D1Database): Promise<BreakfastLunchSettings> {
   const ref = (id: string): RecipeRef => ({ id, title: byId.get(id)!.title, icon: byId.get(id)!.icon })
   const e = await effective(db, recipes)
   return {
-    breakfastRotation: e.rotation.map(ref),
+    weekdayBreakfasts: options(recipes, e.breakfasts.weekday),
+    weekendBreakfasts: options(recipes, e.breakfasts.weekend),
+    outDays: e.breakfasts.outDays,
+    breakfastsAreDefault: e.breakfastsAreDefault,
     lunchStaples: e.staples.map(ref),
-    rotationIsDefault: e.rotationIsDefault,
     staplesIsDefault: e.staplesIsDefault,
   }
 }
+
+const saveBreakfasts = (db: D1Database, lists: BreakfastLists) =>
+  setSetting(
+    db,
+    BREAKFASTS,
+    JSON.stringify({
+      weekday: [...new Set(lists.weekday)],
+      weekend: [...new Set(lists.weekend)],
+      outDays: [...new Set(lists.outDays)].sort(),
+    }),
+  )
 
 guided.get('/settings/breakfast-lunch', async (c) => c.json(await settings(c.env.DB)))
 
 guided.put('/settings/breakfast-lunch', validJson(breakfastLunchInputSchema), async (c) => {
   const body = c.req.valid('json')
-  const save = (ids: string[]) => (ids.length ? JSON.stringify([...new Set(ids)]) : null)
-  await setSetting(c.env.DB, ROTATION, save(body.breakfastRotation))
-  await setSetting(c.env.DB, STAPLES, save(body.lunchStaples))
+  await saveBreakfasts(c.env.DB, { weekday: body.weekdayBreakfasts, weekend: body.weekendBreakfasts, outDays: body.outDays })
+  await setSetting(c.env.DB, STAPLES, body.lunchStaples.length ? JSON.stringify([...new Set(body.lunchStaples)]) : null)
   return c.json(await settings(c.env.DB))
 })
 
-// The rotation cursor: where `week` started, and where the week after starts.
-interface Cursor {
-  week: string
-  start: number
-  next: number
-}
+guided.post('/settings/breakfast-lunch/add', validJson(addBreakfastInputSchema), async (c) => {
+  const { recipeId } = c.req.valid('json')
+  const db = c.env.DB
+  const recipes = await listRecipes(db)
+  const recipe = recipes.find((r) => r.id === recipeId)
+  if (!recipe) return c.json({ error: 'not found' } satisfies ErrorResponse, 404)
+  const { lists } = await breakfastLists(db, recipes)
+  const key = recipe.tags.includes('weekend') ? 'weekend' : 'weekday'
+  if (!lists.weekday.includes(recipeId) && !lists.weekend.includes(recipeId)) {
+    lists[key] = [...lists[key], recipeId].slice(-LIST_MAX)
+  }
+  await saveBreakfasts(db, lists)
+  return c.json(await settings(db))
+})
 
-// Fills the week's empty, unlocked breakfasts and lunches (source 'auto').
-// The body is JSON (CSRF rule): {} or {refill: true}, which first clears the
-// unlocked auto-filled breakfasts and lunches.
-guided.post('/weeks/:start/fill-breakfast-lunch', validJson(fillBreakfastLunchInputSchema), async (c) => {
+guided.get('/weeks/:start/breakfast-options', async (c) => {
   const parsed = weekIdSchema.safeParse(c.req.param('start'))
   if (!parsed.success) return c.json({ error: 'not found' } satisfies ErrorResponse, 404)
-  const weekId = parsed.data
-  const db = c.env.DB
+  const recipes = await listRecipes(c.env.DB, parsed.data)
+  const { lists } = await breakfastLists(c.env.DB, recipes)
+  return c.json({ weekday: options(recipes, lists.weekday), weekend: options(recipes, lists.weekend) } satisfies BreakfastOptions)
+})
 
-  if (c.req.valid('json').refill) {
-    await db
-      .prepare("DELETE FROM plan_slots WHERE week_id = ?1 AND locked = 0 AND source = 'auto' AND meal IN ('breakfast', 'lunch')")
+const clearStatement = (db: D1Database, weekId: string, where: string, ...binds: unknown[]) =>
+  db.prepare(`DELETE FROM plan_slots WHERE week_id = ?1 AND locked = 0 AND ${where}`).bind(weekId, ...binds)
+
+export async function fillWeekBreakfastLunch(
+  env: Env,
+  weekId: string,
+  userId: string | null,
+  input: FillBreakfastLunchInput = {},
+): Promise<{ filled: number; prevDinnerId: string | null; recipes: Row[] }> {
+  const db = env.DB
+  const dates = weekDates(weekId)
+  let avoid: string[] = []
+  let meals: Meal[] = ['breakfast', 'lunch']
+
+  if (input.refill) {
+    await clearStatement(db, weekId, "source = 'auto' AND meal IN ('breakfast', 'lunch')").run()
+  } else if (input.shuffle) {
+    const { results } = await db
+      .prepare(
+        "SELECT recipe_id FROM plan_slots WHERE week_id = ?1 AND locked = 0 AND source = 'auto' AND meal = 'breakfast' AND kind = 'recipe'",
+      )
       .bind(weekId)
-      .run()
+      .all<{ recipe_id: string }>()
+    avoid = results.map((r) => r.recipe_id)
+    await clearStatement(db, weekId, "source = 'auto' AND meal = 'breakfast' AND kind = 'recipe'").run()
+    meals = ['breakfast']
+  } else if (input.make) {
+    await clearStatement(db, weekId, "meal = 'breakfast' AND day = ?2", dates.indexOf(input.make)).run()
+    meals = ['breakfast']
   }
 
-  const [w, recipes, savedCursor, prev] = await Promise.all([
-    loadWeek(c.env, weekId),
-    listRecipes(db),
-    getSetting(db, CURSOR),
+  const [w, recipes, prev] = await Promise.all([
+    loadWeek(env, weekId),
+    listRecipes(db, weekId),
     db
       .prepare("SELECT recipe_id FROM plan_slots WHERE week_id = ?1 AND day = 6 AND meal = 'dinner' AND kind = 'recipe'")
       .bind(addDays(weekId, -7))
@@ -154,30 +235,33 @@ guided.post('/weeks/:start/fill-breakfast-lunch', validJson(fillBreakfastLunchIn
   ])
   const prevDinnerId = prev?.recipe_id ?? null
   const e = await effective(db, recipes)
-  const cursor = parseJson<Cursor>(savedCursor)
-  // A later week continues from where the last filled week ended; that week
-  // again (a refill) starts where it started; an earlier week counts back.
-  const weeksBack = cursor ? Math.round((Date.parse(cursor.week) - Date.parse(weekId)) / (7 * 86_400_000)) : 0
-  const start = !cursor ? 0 : weeksBack < 0 ? cursor.next : cursor.start - 7 * weeksBack
-  const dates = weekDates(weekId)
-  const { filled, nextCursor } = fillBreakfastLunch({
+  const { filled } = fillBreakfastLunch({
     dates,
     slots: w.planned,
     constraints: Object.fromEntries(w.days.map((d) => [d.date, d.constraints])),
     recipes,
-    rotation: e.rotation,
-    cursor: start,
+    breakfasts: e.breakfasts,
     staples: e.staples,
     prevDinnerId,
+    meals,
+    make: input.make ? [input.make] : undefined,
+    avoid,
+    shuffle: input.shuffle ? crypto.randomUUID() : undefined,
   })
-  const userId = c.var.session!.userId
   if (filled.length) await db.batch(filled.map((s) => upsertSlotStatement(db, weekId, userId, s)))
-  // An earlier week never moves the cursor back.
-  if (e.rotation.length && (!cursor || weekId >= cursor.week)) {
-    await setSetting(db, CURSOR, JSON.stringify({ week: weekId, start, next: nextCursor } satisfies Cursor))
-  }
+  return { filled: filled.length, prevDinnerId, recipes }
+}
 
+guided.post('/weeks/:start/fill-breakfast-lunch', validJson(fillBreakfastLunchInputSchema), async (c) => {
+  const parsed = weekIdSchema.safeParse(c.req.param('start'))
+  if (!parsed.success) return c.json({ error: 'not found' } satisfies ErrorResponse, 404)
+  const weekId = parsed.data
+  const input = c.req.valid('json')
+  if (input.make && !weekDates(weekId).includes(input.make)) return c.json({ error: 'not found' } satisfies ErrorResponse, 404)
+
+  const { filled, prevDinnerId, recipes } = await fillWeekBreakfastLunch(c.env, weekId, c.var.session!.userId, input)
   const week = await weekView(c.env, weekId)
+  const dates = weekDates(weekId)
   const titles = new Map(recipes.map((r) => [r.id, r.title]))
   const leftoversFrom: Record<string, string> = {}
   dates.forEach((date, i) => {
@@ -185,12 +269,7 @@ guided.post('/weeks/:start/fill-breakfast-lunch', validJson(fillBreakfastLunchIn
     const title = lunch?.kind === 'leftovers' && titles.get(dinnerBefore(dates, i, week.slots, prevDinnerId) ?? '')
     if (title) leftoversFrom[date] = title
   })
-  return c.json({
-    week,
-    filled: filled.length,
-    leftoversFrom,
-    rotationIsDefault: e.rotationIsDefault,
-  } satisfies FillBreakfastLunchResponse)
+  return c.json({ week, filled, leftoversFrom } satisfies FillBreakfastLunchResponse)
 })
 
 export { guided as guidedDinnersRoutes }

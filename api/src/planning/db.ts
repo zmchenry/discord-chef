@@ -192,13 +192,15 @@ export function upsertSlotStatement(
     )
 }
 
-// Replan clears slots so auto-fill can start over. 'mine' clears only
-// unlocked auto picks (keeps everything the user chose and anything locked);
-// 'locked' clears every unlocked slot.
+// Replan clears dinners so auto-fill can start over: 'mine' only the unlocked
+// auto picks, 'locked' every unlocked dinner. Breakfasts and lunches stay.
 export type ReplanKeep = 'mine' | 'locked'
 export async function clearForReplan(db: D1Database, weekId: string, keep: ReplanKeep): Promise<void> {
   const autoOnly = keep === 'mine' ? " AND source = 'auto'" : ''
-  await db.prepare(`DELETE FROM plan_slots WHERE week_id = ?1 AND locked = 0${autoOnly}`).bind(weekId).run()
+  await db
+    .prepare(`DELETE FROM plan_slots WHERE week_id = ?1 AND locked = 0 AND meal = 'dinner'${autoOnly}`)
+    .bind(weekId)
+    .run()
 }
 
 export async function deleteSlot(db: D1Database, weekId: string, date: string, meal: Meal): Promise<void> {

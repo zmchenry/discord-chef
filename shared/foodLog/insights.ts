@@ -5,7 +5,7 @@
 //                 open the Ideas flow for a home version.
 //   tuneItems     the card's "Tune" list: adjustments backed by the data,
 //                 with a one-tap action only where a setting already
-//                 exists (breakfast rotation), else a link or advice.
+//                 exists (the breakfast lists), else a link or advice.
 
 import { z } from 'zod'
 
@@ -87,7 +87,7 @@ export function foodLogFacts(items: FoodLogItem[], today: string): Fact[] {
 // --- Tune --------------------------------------------------------------------
 
 export const tuneActionSchema = z.discriminatedUnion('type', [
-  // PUT /api/settings/breakfast-lunch with this recipe added to the rotation.
+  // POST /api/settings/breakfast-lunch/add with this recipe.
   z.object({ type: z.literal('rotation_add'), recipeId: z.string(), title: z.string() }),
   // A settings page to change by hand.
   z.object({ type: z.literal('link'), to: z.string(), label: z.string() }),
@@ -104,7 +104,7 @@ export interface TuneInput {
   // The last 8 weeks of the food log and of meal history.
   items: FoodLogItem[]
   history: MealEntry[]
-  // Recipe ids in the breakfast rotation now, and every recipe's title.
+  // Recipe ids on the breakfast lists now, and every recipe's title.
   rotation: readonly string[]
   titles: ReadonlyMap<string, string>
   themes: ReadonlyArray<{ weekday: number; label: string; meals: readonly Meal[] }>
@@ -124,8 +124,8 @@ export function tuneItems(input: TuneInput): TuneItem[] {
     loggedFor.set(k, (loggedFor.get(k) ?? new Set()).add(i.person))
   }
 
-  // Breakfast rotation from what is actually eaten: our recipes logged for
-  // breakfast at least twice in 4 weeks that the rotation lacks.
+  // Breakfast lists from what is actually eaten: our recipes logged for
+  // breakfast at least twice in 4 weeks that neither list has.
   const breakfasts = groups(
     recent(28).filter((i) => i.meal === 'breakfast' && i.recipeId && input.titles.has(i.recipeId) && !input.rotation.includes(i.recipeId)),
     (i) => i.recipeId,
@@ -134,7 +134,7 @@ export function tuneItems(input: TuneInput): TuneItem[] {
     if (g.dates.size < 2) break
     const title = input.titles.get(g.name)!
     out.push({
-      text: `You made ${title} for breakfast ${g.dates.size} times in 4 weeks, but it isn't in the breakfast rotation.`,
+      text: `You made ${title} for breakfast ${g.dates.size} times in 4 weeks, but it isn't on your breakfast lists.`,
       action: { type: 'rotation_add', recipeId: g.name, title },
     })
   }

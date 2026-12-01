@@ -98,21 +98,11 @@ export const useFoodRange = (from: string, to: string) =>
 
 export const useTune = () => useQuery({ queryKey: foodKeys.tune, queryFn: ({ signal }) => foodLogApi.tune(signal), staleTime: 60_000 });
 
-// Tune's one-tap action: add a recipe to the breakfast rotation, keeping
-// the rest of the breakfast and lunch settings as they are.
 export function useAddToRotation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (recipeId: string) => {
-      const s = await request(breakfastLunchSettingsSchema, "/settings/breakfast-lunch");
-      return request(breakfastLunchSettingsSchema, "/settings/breakfast-lunch", {
-        method: "PUT",
-        body: {
-          breakfastRotation: [...s.breakfastRotation.map((r) => r.id), recipeId].slice(-8),
-          lunchStaples: s.staplesIsDefault ? [] : s.lunchStaples.map((r) => r.id),
-        },
-      });
-    },
+    mutationFn: (recipeId: string) =>
+      request(breakfastLunchSettingsSchema, "/settings/breakfast-lunch/add", { method: "POST", body: { recipeId } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: foodKeys.tune });
       void qc.invalidateQueries({ queryKey: ["settings"] });

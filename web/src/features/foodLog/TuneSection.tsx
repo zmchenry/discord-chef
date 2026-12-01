@@ -9,7 +9,7 @@ import { useAddToRotation, useTune } from "./api";
 const linkClass = "pressable -my-1 inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-semibold text-primary";
 
 // "Tune": adjustments the food log backs up, under What we're eating. One
-// tap where a setting exists (the breakfast rotation), else a link to the
+// tap where a setting exists (the breakfast lists), else a link to the
 // setting. Hidden when there is nothing to say.
 export function TuneSection() {
   const tune = useTune();
@@ -38,7 +38,7 @@ function TuneRow({ item }: { item: TuneItem }) {
       {a?.type === "rotation_add" &&
         (done ? (
           <span className={cx(linkClass, "text-text")} role="status">
-            <Check size={16} aria-hidden="true" /> Added to the breakfast rotation
+            <Check size={16} aria-hidden="true" /> Added to the breakfasts
           </span>
         ) : (
           <button
@@ -47,7 +47,7 @@ function TuneRow({ item }: { item: TuneItem }) {
             disabled={add.isPending}
             onClick={() => add.mutate(a.recipeId, { onSuccess: () => setDone(true) })}
           >
-            <Plus size={16} aria-hidden="true" /> {add.isPending ? "Adding…" : `Add ${a.title} to the rotation`}
+            <Plus size={16} aria-hidden="true" /> {add.isPending ? "Adding…" : `Add ${a.title} to the breakfasts`}
           </button>
         ))}
       {a?.type === "link" && (

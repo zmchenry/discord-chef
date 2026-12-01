@@ -39,6 +39,7 @@ import { clearForReplan, type ReplanKeep,
   upsertSlotStatement,
 } from './db'
 import { onWeekPlanned } from './hooks'
+import { fillWeekBreakfastLunch } from '../guidedDinners/routes'
 
 // Weekly planning. Mounted under /api by index.ts. Every route requires a
 // session, and every write is PUT/POST-with-JSON/DELETE (see the CSRF note in
@@ -180,14 +181,12 @@ planning.delete('/weeks/:start/slots/:date/:meal', async (c) => {
   return c.json(await weekView(c.env, weekId))
 })
 
-// Fill every empty, unlocked slot with the engine's picks (source 'auto').
 async function autofillWeek(env: Env, weekId: string, userId: string): Promise<void> {
   const w = await loadWeek(env, weekId)
   const filled = autoFill({ days: w.days, week: w.planned, candidates: w.candidates, seed: weekId })
-  // Only write into slots that are still empty, whatever the engine returns.
   const isEmpty = (date: string, meal: string) => !w.slots.some((s) => s.date === date && s.meal === meal)
   const writes = filled
-    .filter((s) => s.source === 'auto' && isEmpty(s.date, s.meal))
+    .filter((s) => s.meal === 'dinner' && s.source === 'auto' && isEmpty(s.date, s.meal))
     .filter((s) => s.kind !== 'recipe' || s.recipeId)
     .map((s) =>
       upsertSlotStatement(env.DB, weekId, userId, {
@@ -200,6 +199,7 @@ async function autofillWeek(env: Env, weekId: string, userId: string): Promise<v
       }),
     )
   if (writes.length) await env.DB.batch(writes)
+  await fillWeekBreakfastLunch(env, weekId, userId)
 }
 
 planning.post('/weeks/:start/autofill', jsonPost, async (c) => {

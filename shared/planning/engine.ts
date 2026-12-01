@@ -98,7 +98,7 @@ const W = {
 // Helpers
 
 /** FNV-1a then a mulberry32 step: a stable number in [0, 1) per string. */
-function seeded(s: string): number {
+export function seeded(s: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193)
   let t = (h + 0x6d2b79f5) | 0
