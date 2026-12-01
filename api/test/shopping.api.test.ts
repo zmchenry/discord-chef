@@ -85,13 +85,13 @@ it('generates, checks, and keeps checks, manual items and order across regenerat
   await testDb.db.prepare('DELETE FROM plan_slots WHERE recipe_id = ?1').bind(quesadillas.id).run()
   week = await generate()
   items = byName(week)
-  expect(items.tortillas).toBeUndefined()
+  expect(items.tortillas.checkedAt).not.toBeNull()
   expect(items['shredded cheese'].amount).toBe('1 cup')
   expect(items['paper towels']).toMatchObject({ source: 'manual', amount: '2' })
   expect(items['ground beef'].manualRank).toBe(-5)
 
-  // Bring the quesadillas back: tortillas return unchecked (new item), cheese
-  // keeps its id.
+  // Bring the quesadillas back: the tortillas still in the cart and the cheese
+  // keep their ids.
   const cheeseId = items['shredded cheese'].id
   await plan(5, quesadillas.id)
   await json(devRequest('PATCH', `/api/shopping/items/${cheeseId}`, { checked: true }))

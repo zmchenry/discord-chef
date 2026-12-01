@@ -20,6 +20,8 @@ export const shoppingItemViewSchema = shoppingItemSchema.extend({
   // The ingredient is in the pantry (on hand, not low). Unchecked, the
   // item goes in the "Already have" group (shared/shopping/pantry.ts).
   onHand: z.boolean().optional(),
+  haveThisWeek: z.boolean().optional(),
+  replaces: z.array(z.string()).default([]),
 })
 export type ShoppingItemView = z.infer<typeof shoppingItemViewSchema>
 
@@ -63,6 +65,7 @@ export const shoppingWeekResponseSchema = z.object({
   // Titles of the recipes named in items' recipeIds.
   recipes: z.record(z.string(), z.string()),
   stores: z.array(storeSchema),
+  skipped: z.array(z.string()).default([]),
 })
 export type ShoppingWeekResponse = z.infer<typeof shoppingWeekResponseSchema>
 

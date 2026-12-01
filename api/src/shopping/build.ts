@@ -5,6 +5,7 @@ import { aggregate, formatAmount, itemKey, type AggregatedItem, type AggregateSl
 import { sortItems } from '../../../shared/shopping/sort'
 import { splitTrips } from '../../../shared/shopping/trips'
 import { weekServings } from '../household/db'
+import { listChoices, weekInputSignature } from './choices'
 import type { ItemRow, ListRow } from './db'
 import { estimateWeekPrices } from './prices'
 
@@ -13,8 +14,8 @@ import { estimateWeekPrices } from './prices'
 //
 // Regenerating keeps what people did on the list: an item that is still
 // needed keeps its id, check mark and manual order; manual items and
-// staples are never touched (except to move onto a surviving list); only
-// generated items no recipe needs any more are deleted.
+// staples are never touched (except to move onto a surviving list); generated
+// items no recipe needs any more are deleted unless they're in the cart.
 //
 // twoTrips switches between one list (trip null) and a weekend + midweek
 // pair. Absent, the week keeps its current split (one list for a new week).
@@ -74,6 +75,8 @@ export async function buildListForWeek(
   // Each recipe scales to the servings planned, leftovers included, up or
   // down (shared/household/servings.ts).
   const servings = await weekServings(db, weekId)
+  const choices = await listChoices(db, weekId)
+  const signature = await weekInputSignature(db, weekId)
 
   // 1. Aggregate the plan, then round each amount up to something you can
   //    buy (3 bagels, not 2.75).
@@ -84,14 +87,29 @@ export async function buildListForWeek(
     if (!slot) {
       slots.set(r.slot_id, (slot = { day: r.day, recipeId: r.recipe_id, scale, ingredients: [] }))
     }
-    slot.ingredients.push({
-      ingredientId: r.ingredient_id,
-      name: r.ingredient_name ?? normalizeIngredientName(r.raw_text),
-      quantity: r.quantity,
-      unit: r.unit,
-      section: r.section,
-      perishable: r.perishable === 1,
-    })
+    const name = r.ingredient_name ?? normalizeIngredientName(r.raw_text)
+    const choice = choices.get(itemKey(r.ingredient_id, name))
+    if (choice?.choice === 'skip') continue
+    slot.ingredients.push(
+      choice?.choice === 'swap' && choice.swapName
+        ? {
+            ingredientId: choice.swapIngredientId,
+            name: choice.swapName,
+            quantity: r.quantity,
+            unit: r.unit,
+            section: choice.swapSection,
+            perishable: choice.swapPerishable,
+            replaces: name,
+          }
+        : {
+            ingredientId: r.ingredient_id,
+            name,
+            quantity: r.quantity,
+            unit: r.unit,
+            section: r.section,
+            perishable: r.perishable === 1,
+          },
+    )
   }
   const items = aggregate([...slots.values()]).map((it) => ({
     ...it,
@@ -181,6 +199,7 @@ export async function buildListForWeek(
         formatAmount(item.parts),
         item.section,
         JSON.stringify(item.recipeIds),
+        JSON.stringify(item.replaces),
       ] as const
       if (old) {
         generated.delete(item.key)
@@ -189,7 +208,7 @@ export async function buildListForWeek(
           db
             .prepare(
               `UPDATE shopping_items SET list_id = ?2, ingredient_id = ?3, name = ?4, quantity = ?5, unit = ?6,
-                 amount_text = ?7, section = ?8, recipe_ids = ?9 WHERE id = ?1`,
+                 amount_text = ?7, section = ?8, recipe_ids = ?9, replaces = ?10 WHERE id = ?1`,
             )
             .bind(old.id, ...values),
         )
@@ -215,8 +234,8 @@ export async function buildListForWeek(
         db
           .prepare(
             `INSERT INTO shopping_items
-               (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, source, manual_rank, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'generated', ?9, ?10)`,
+               (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, replaces, source, manual_rank, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'generated', ?10, ?11)`,
           )
           .bind(
             list.id,
@@ -227,6 +246,7 @@ export async function buildListForWeek(
             formatAmount(it.parts),
             it.section,
             JSON.stringify(it.recipeIds),
+            JSON.stringify(it.replaces),
             rank++,
             now,
           ),
@@ -234,11 +254,16 @@ export async function buildListForWeek(
     }
   }
 
-  // 4. Generated items no recipe needs any more, and lists no longer used.
-  for (const old of generated.values()) stmts.push(db.prepare('DELETE FROM shopping_items WHERE id = ?1').bind(old.id))
+  // 4. Generated items no recipe needs any more, unless already in the cart,
+  //    and lists no longer used.
+  for (const old of generated.values()) {
+    if (old.checked_at == null) stmts.push(db.prepare('DELETE FROM shopping_items WHERE id = ?1').bind(old.id))
+  }
   for (const l of spare) stmts.push(db.prepare('DELETE FROM shopping_lists WHERE id = ?1').bind(l.id))
   for (const list of lists.values()) {
-    stmts.push(db.prepare('UPDATE shopping_lists SET generated_at = ?2 WHERE id = ?1').bind(list.id, now))
+    stmts.push(
+      db.prepare('UPDATE shopping_lists SET generated_at = ?2, input_signature = ?3 WHERE id = ?1').bind(list.id, now, signature),
+    )
   }
   await db.batch(stmts)
 

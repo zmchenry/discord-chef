@@ -9,6 +9,7 @@ export interface SlotIngredient {
   unit: string | null
   section: string | null
   perishable: boolean
+  replaces?: string
 }
 
 export interface AggregateSlot {
@@ -36,6 +37,8 @@ export interface AggregatedItem {
   parts: AmountPart[]
   // Recipes that need this item, first-seen order, no duplicates.
   recipeIds: string[]
+  // Ingredient names this item stands in for, from the week's swaps.
+  replaces: string[]
 }
 
 // The identity of an item across regenerations.
@@ -62,10 +65,12 @@ export function aggregate(slots: readonly AggregateSlot[]): AggregatedItem[] {
           perishable: ing.perishable,
           parts: [],
           recipeIds: [],
+          replaces: [],
         }
         byKey.set(key, item)
       }
       if (!item.recipeIds.includes(slot.recipeId)) item.recipeIds.push(slot.recipeId)
+      if (ing.replaces && !item.replaces.includes(ing.replaces)) item.replaces.push(ing.replaces)
       if (ing.quantity != null && ing.quantity > 0) {
         const unit = ing.unit || null
         const part = item.parts.find((p) => p.unit === unit)

@@ -120,6 +120,7 @@ export const useAddItem = (weekId: string) =>
           checkedAt: null,
           checkedBy: null,
           storeId: null,
+          replaces: [],
         };
         return { ...l, items: [...l.items, item] };
       }),

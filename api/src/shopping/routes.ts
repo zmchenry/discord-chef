@@ -12,10 +12,13 @@ import {
   shoppingListUpdateSchema,
   storeSectionsSchema,
 } from '../../../shared/shopping'
+import { groceryChoicesInputSchema } from '../../../shared/groceryReview'
 import { requireSession, type AppEnv } from '../session'
 import { buildListForWeek } from './build'
+import { groceryReview, setChoices, weekInputSignature } from './choices'
 import {
   addItem,
+  addRecipeToList,
   deleteItem,
   getList,
   getSections,
@@ -49,6 +52,15 @@ const validWeek = (s: string) => {
 }
 const intParam = (s: string) => (/^\d+$/.test(s) ? Number(s) : null)
 
+async function rebuildIfStale(c: Context<AppEnv>, weekId: string): Promise<void> {
+  const { results } = await c.env.DB.prepare('SELECT input_signature FROM shopping_lists WHERE week_id = ?1')
+    .bind(weekId)
+    .all<{ input_signature: string | null }>()
+  if (!results.length) return
+  const signature = await weekInputSignature(c.env.DB, weekId)
+  if (results.some((l) => l.input_signature !== signature)) await buildListForWeek(c.env, weekId, { waitUntil: waitUntilFor(c) })
+}
+
 shopping.post('/weeks/:start/shopping/generate', requireSession, validJson(generateShoppingInputSchema), async (c) => {
   const weekId = c.req.param('start')
   if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
@@ -59,7 +71,33 @@ shopping.post('/weeks/:start/shopping/generate', requireSession, validJson(gener
 shopping.get('/weeks/:start/shopping', requireSession, async (c) => {
   const weekId = c.req.param('start')
   if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
+  await rebuildIfStale(c, weekId)
   return c.json(await getShoppingWeek(c.env.DB, weekId))
+})
+
+shopping.get('/weeks/:start/groceries', requireSession, async (c) => {
+  const weekId = c.req.param('start')
+  if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
+  return c.json(await groceryReview(c.env.DB, weekId))
+})
+
+shopping.put('/weeks/:start/groceries/choices', requireSession, validJson(groceryChoicesInputSchema), async (c) => {
+  const weekId = c.req.param('start')
+  if (!validWeek(weekId)) return invalid(c, [{ path: ['start'], message: 'expected YYYY-MM-DD' }])
+  await setChoices(c.env.DB, weekId, c.req.valid('json').choices, c.var.session!.userId)
+  await rebuildIfStale(c, weekId)
+  return c.json(await groceryReview(c.env.DB, weekId))
+})
+
+shopping.post('/shopping/lists/:id/recipes/:recipeId', requireSession, async (c) => {
+  if (!(c.req.header('content-type') ?? '').includes('application/json')) {
+    return c.json<ErrorResponse>({ error: 'expected application/json' }, 415)
+  }
+  const id = intParam(c.req.param('id'))
+  const list = id == null ? null : await getList(c.env.DB, id)
+  if (!list || !(await addRecipeToList(c.env.DB, list.id, c.req.param('recipeId')))) return notFound(c)
+  waitUntilFor(c)(estimateWeekPrices(c.env, list.week_id))
+  return c.json(await getShoppingWeek(c.env.DB, list.week_id), 201)
 })
 
 shopping.patch('/shopping/items/:id', requireSession, validJson(shoppingItemPatchSchema), async (c) => {

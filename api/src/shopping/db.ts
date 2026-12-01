@@ -6,8 +6,10 @@ import { isAlreadyHave } from '../../../shared/shopping/pantry'
 import { learnedRanks } from '../../../shared/shopping/sort'
 import { pinnedTotals, recommendStore, storeTotals } from '../../../shared/shopping/store'
 import { listStores } from '../db'
-import { isPantryBasic } from '../../../shared/pantry'
+import { haveEnough, isPantryBasic } from '../../../shared/pantry'
 import { haveEnoughOf, setPantryStatement } from '../pantry/db'
+import { itemKey } from '../../../shared/shopping/aggregate'
+import { listChoices, skippedThisWeek } from './choices'
 import { withReceiptCounts, type PriceSource } from '../../../shared/receipts/prices'
 
 // Data access for shopping. Same conventions as api/src/db.ts: the D1
@@ -37,6 +39,7 @@ export interface ItemRow {
   manual_rank: number | null
   checked_at: number | null
   checked_by: string | null
+  replaces?: string
   // The ingredient's store pin, joined in by ITEM_SELECT.
   pin_store_id?: number | null
 }
@@ -75,6 +78,7 @@ export const toItemView = (r: ItemRow): ShoppingItemView => ({
   checkedAt: r.checked_at,
   checkedBy: r.checked_by,
   storeId: r.pin_store_id ?? null,
+  replaces: strings(r.replaces ?? '[]'),
 })
 
 const toIngredient = (r: IngredientRow): PinnedIngredient => ({
@@ -114,6 +118,8 @@ export async function getShoppingWeek(db: D1Database, weekId: string): Promise<S
   const storeIds = stores.map((s) => s.id)
   // Ingredients already in the pantry: those items go to "Already have".
   const have = await haveEnoughOf(db, items.map((i) => i.ingredient_id))
+  const choices = await listChoices(db, weekId)
+  const choiceFor = (i: ItemRow) => (i.source === 'generated' ? choices.get(itemKey(i.ingredient_id, i.name))?.choice : undefined)
 
   // Learned walking order, once per store in use.
   const learned = new Map<number, ReturnType<typeof learnedRanks>>()
@@ -131,7 +137,11 @@ export async function getShoppingWeek(db: D1Database, weekId: string): Promise<S
   const views: ShoppingListView[] = lists.map((l) => {
     const its = items
       .filter((i) => i.list_id === l.id)
-      .map((i) => ({ ...toItemView(i), onHand: i.ingredient_id != null && have.has(i.ingredient_id) }))
+      .map((i) => {
+        const choice = choiceFor(i)
+        const pantry = i.ingredient_id != null && have.has(i.ingredient_id)
+        return { ...toItemView(i), onHand: choice ? choice === 'have' : pantry, haveThisWeek: choice === 'have' }
+      })
     // Totals and the recommendation count only what is still to buy.
     const toBuy = its.filter((i) => !isAlreadyHave(i))
     return {
@@ -156,6 +166,7 @@ export async function getShoppingWeek(db: D1Database, weekId: string): Promise<S
     lists: views,
     recipes: Object.fromEntries((recipeRes.results as Array<{ id: string; title: string }>).map((r) => [r.id, r.title])),
     stores,
+    skipped: await skippedThisWeek(db, weekId),
   }
 }
 
@@ -403,4 +414,72 @@ export async function listStorePins(db: D1Database): Promise<Array<{ ingredientI
     .prepare('SELECT id AS ingredientId, store_id AS storeId FROM ingredients WHERE store_id IS NOT NULL ORDER BY id')
     .all<{ ingredientId: number; storeId: number }>()
   return results
+}
+
+export async function addRecipeToList(db: D1Database, listId: number, recipeId: string, now = Date.now()): Promise<boolean> {
+  const recipe = await db.prepare('SELECT 1 AS x FROM recipes WHERE id = ?1').bind(recipeId).first()
+  if (!recipe) return false
+  const [lineRes, itemRes] = await db.batch([
+    db
+      .prepare(
+        `SELECT ri.ingredient_id, i.name, ri.raw_text, ri.quantity, ri.unit, i.section, coalesce(i.is_staple, 0) AS is_staple,
+                p.on_hand, p.low
+         FROM recipe_ingredients ri
+         LEFT JOIN ingredients i ON i.id = ri.ingredient_id
+         LEFT JOIN pantry p ON p.ingredient_id = ri.ingredient_id
+         WHERE ri.recipe_id = ?1 ORDER BY ri.position`,
+      )
+      .bind(recipeId),
+    db
+      .prepare(
+        `SELECT si.ingredient_id, si.name FROM shopping_items si JOIN shopping_lists l ON l.id = si.list_id
+         WHERE l.week_id = (SELECT week_id FROM shopping_lists WHERE id = ?1)`,
+      )
+      .bind(listId),
+  ])
+  const onList = new Set((itemRes.results as Array<{ ingredient_id: number | null; name: string }>).map((i) => itemKey(i.ingredient_id, i.name)))
+  let rank = await nextRank(db, listId)
+  const stmts: D1PreparedStatement[] = []
+  for (const l of lineRes.results as Array<{
+    ingredient_id: number | null
+    name: string | null
+    raw_text: string
+    quantity: number | null
+    unit: string | null
+    section: string | null
+    is_staple: number
+    on_hand: number | null
+    low: number | null
+  }>) {
+    const name = l.name ?? (parseIngredientLine(l.raw_text).name || cleanText(l.raw_text).toLowerCase())
+    if (!name) continue
+    const key = itemKey(l.ingredient_id, name)
+    if (onList.has(key)) continue
+    onList.add(key)
+    const state = l.on_hand == null ? null : { onHand: l.on_hand === 1, low: l.low === 1 }
+    if (isPantryBasic({ name, section: l.section }) && haveEnough(state, { name, section: l.section })) continue
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO shopping_items
+             (list_id, ingredient_id, name, quantity, unit, amount_text, section, recipe_ids, source, manual_rank, created_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+        )
+        .bind(
+          listId,
+          l.ingredient_id,
+          name,
+          l.quantity,
+          l.unit,
+          l.quantity != null ? formatPart({ quantity: l.quantity, unit: l.unit }) : null,
+          l.section,
+          JSON.stringify([recipeId]),
+          l.is_staple ? 'staple' : 'manual',
+          rank++,
+          now,
+        ),
+    )
+  }
+  if (stmts.length) await db.batch(stmts)
+  return true
 }
