@@ -21,7 +21,7 @@ export interface BreakfastLists {
 export const LEFTOVERS_TAG = 'makes-leftovers'
 export const MAKE_AHEAD_TAG = 'make-ahead'
 export const DEFAULT_STAPLE_TITLE = 'Turkey and Cheese with Veggies'
-export const LIST_MAX = 15
+export const LIST_MAX = 20
 
 export const makesLeftovers = (r: BLRecipe | undefined): boolean =>
   !!r && (r.tags.includes(LEFTOVERS_TAG) || (r.servings ?? 0) >= 6)
