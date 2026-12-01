@@ -14,7 +14,7 @@ import { useHistory } from "./api";
 import { EntryMenu } from "./EntryMenu";
 import { EntryThumb } from "./EntryThumb";
 import { EntryLink, EntryTitle } from "./EntryTitle";
-import { STATUS } from "./format";
+import { entryPlanned, skippedOrOut, STATUS } from "./format";
 import { InsightsCard } from "./InsightsCard";
 import { StatsPanel } from "./StatsPanel";
 
@@ -156,7 +156,6 @@ function WeekGroup({ week, entries }: { week: string; entries: HistoryEntryWire[
 }
 
 function EntryRow({ entry: e }: { entry: HistoryEntryWire }) {
-  const Status = STATUS[e.status];
   const ate = e.status === "eaten" || e.status === "swapped";
   return (
     <li className="flex min-h-16 min-w-0 items-center gap-3 border-t border-border px-3 py-2 first:border-t-0">
@@ -164,31 +163,44 @@ function EntryRow({ entry: e }: { entry: HistoryEntryWire }) {
         <EntryThumb entry={e} />
         <span className="min-w-0 flex-1">
           <EntryTitle entry={e} muted={!ate} />
-          <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
-            <span>
-              {dayName(e.date)} · {MEAL_LABEL[e.meal as Meal]}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className={cx("inline-flex items-center gap-1", e.confirmed && "font-semibold text-text")}>
-              <Status.icon size={14} aria-hidden="true" />
-              {e.status === "swapped" ? "Instead" : Status.label}
-              {!e.confirmed && <span className="font-normal"> (assumed)</span>}
-            </span>
-            {e.rating === 1 && (
-              <span className="inline-flex items-center text-accent" aria-label="Loved it">
-                <ThumbsUp size={14} aria-hidden="true" />
-              </span>
-            )}
-            {e.rating === -1 && (
-              <span className="inline-flex items-center" aria-label="Not again">
-                <ThumbsDown size={14} aria-hidden="true" />
-              </span>
-            )}
-          </span>
+          {skippedOrOut(e) ? <PlannedLine entry={e} /> : <StatusLine entry={e} />}
           {e.note && <span className="block text-sm italic text-muted [overflow-wrap:anywhere]">{e.note}</span>}
         </span>
       </EntryLink>
       <EntryMenu entry={e} />
     </li>
+  );
+}
+
+function PlannedLine({ entry: e }: { entry: HistoryEntryWire }) {
+  const planned = entryPlanned(e);
+  const parts = [dayName(e.date), MEAL_LABEL[e.meal as Meal], !e.confirmed && "assumed", planned && `planned: ${planned}`];
+  return <span className="block truncate text-sm text-muted">{parts.filter(Boolean).join(" · ")}</span>;
+}
+
+function StatusLine({ entry: e }: { entry: HistoryEntryWire }) {
+  const Status = STATUS[e.status];
+  return (
+    <span className="flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+      <span>
+        {dayName(e.date)} · {MEAL_LABEL[e.meal as Meal]}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span className={cx("inline-flex items-center gap-1", e.confirmed && "font-semibold text-text")}>
+        <Status.icon size={14} aria-hidden="true" />
+        {e.status === "swapped" ? "Instead" : Status.label}
+        {!e.confirmed && <span className="font-normal"> (assumed)</span>}
+      </span>
+      {e.rating === 1 && (
+        <span className="inline-flex items-center text-accent" aria-label="Loved it">
+          <ThumbsUp size={14} aria-hidden="true" />
+        </span>
+      )}
+      {e.rating === -1 && (
+        <span className="inline-flex items-center" aria-label="Not again">
+          <ThumbsDown size={14} aria-hidden="true" />
+        </span>
+      )}
+    </span>
   );
 }

@@ -42,10 +42,9 @@ describe("EntryLink", () => {
     expect(container.querySelectorAll("a")).toHaveLength(1);
   });
 
-  it("shows an ate-out as Ate out, with the planned recipe as plain text", () => {
+  it("shows an ate-out as Ate out, not linked", () => {
     const { container } = row(entry({ status: "ate_out", recipeId: null, recipe: null }));
     expect(screen.getByText("Ate out")).toBeInTheDocument();
-    expect(screen.getByText(`planned: ${sandwiches.title}`)).toBeInTheDocument();
     expect(container.querySelector("a")).toBeNull();
   });
 

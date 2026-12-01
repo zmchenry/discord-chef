@@ -1,6 +1,7 @@
 import { Ban, Check, Repeat, Shuffle, Utensils, type LucideIcon } from "lucide-react";
 
 import type { HistoryEntryWire, MealStatus } from "../../../../shared/mealHistory";
+import { MEAL_LABEL } from "../planning/format";
 
 export const STATUS: Record<MealStatus, { label: string; icon: LucideIcon }> = {
   eaten: { label: "Ate it", icon: Check },
@@ -17,11 +18,19 @@ export function entryTitle(e: HistoryEntryWire): string {
   return e.recipe?.title ?? e.plannedText ?? "A meal";
 }
 
+export const skippedOrOut = (e: Pick<HistoryEntryWire, "status">) => e.status === "ate_out" || e.status === "skipped";
+
 /** The meal a skip or ate-out replaced, for a "planned: …" line. */
 export function entryPlanned(e: HistoryEntryWire): string | null {
-  if (e.status !== "ate_out" && e.status !== "skipped") return null;
+  if (!skippedOrOut(e)) return null;
   if (e.plannedKind === "leftovers") return "Leftovers";
   return e.plannedTitle;
+}
+
+/** The check-in card's one-tap button: "Ate Tofu Stir Fry", or "Ate out for today's dinner". */
+export function confirmLabel(e: HistoryEntryWire, today: string): string {
+  if (e.status === "eaten") return `Ate ${entryTitle(e)}`;
+  return `${STATUS[e.status].label} for ${e.date === today ? "today's" : "yesterday's"} ${MEAL_LABEL[e.meal].toLowerCase()}`;
 }
 
 /** The recipe page for a recipe that was actually eaten; leftovers, typed meals, skips and ate-outs have none. */

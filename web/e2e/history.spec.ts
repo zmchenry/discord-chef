@@ -35,7 +35,9 @@ for (const width of [360, 412]) {
 
 test("an eaten recipe's title opens it; an ate-out shows what was planned", async ({ page }) => {
   await page.goto("/history");
-  await expect(page.getByText(`planned: ${recipe.title}`)).toBeVisible();
+  const ateOut = page.getByRole("listitem").filter({ hasText: `planned: ${recipe.title}` });
+  await expect(ateOut).toContainText(/^Ate out\w{3} · Breakfast · planned: /);
+  expect(await ateOut.getByText("Ate out").count()).toBe(1);
   await expect(page.getByRole("link", { name: "Grandma'sFamousSlowCookerTurkeyChili" })).toHaveCount(0);
   await page.getByRole("link", { name: recipe.title }).click();
   await expect(page).toHaveURL(`/recipes/${recipe.id}`);

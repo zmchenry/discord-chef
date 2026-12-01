@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { HistoryEntryWire } from "../../../../shared/mealHistory";
 import { cx } from "../../lib/cx";
-import { entryPlanned, entryRecipePath, entryTitle } from "./format";
+import { entryRecipePath, entryTitle } from "./format";
 
 /** The thumbnail and title block: a link to the recipe when one was eaten, else plain. */
 export function EntryLink({ entry, children }: { entry: HistoryEntryWire; children: ReactNode }) {
@@ -18,11 +18,5 @@ export function EntryLink({ entry, children }: { entry: HistoryEntryWire; childr
 }
 
 export function EntryTitle({ entry, muted = false }: { entry: HistoryEntryWire; muted?: boolean }) {
-  const planned = entryPlanned(entry);
-  return (
-    <>
-      <span className={cx("block truncate font-semibold group-hover:underline", muted && "text-muted")}>{entryTitle(entry)}</span>
-      {planned && <span className="block truncate text-sm text-muted">planned: {planned}</span>}
-    </>
-  );
+  return <span className={cx("block truncate font-semibold group-hover:underline", muted && "text-muted")}>{entryTitle(entry)}</span>;
 }

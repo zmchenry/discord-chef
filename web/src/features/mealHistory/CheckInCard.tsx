@@ -10,7 +10,7 @@ import { useLogMeal, usePending } from "./api";
 import { EntryMenu } from "./EntryMenu";
 import { EntryThumb } from "./EntryThumb";
 import { EntryLink, EntryTitle } from "./EntryTitle";
-import { entryTitle, STATUS } from "./format";
+import { confirmLabel, entryPlanned, entryTitle, STATUS } from "./format";
 
 const SHOWN = 3;
 
@@ -61,9 +61,10 @@ export function CheckInCard() {
                 <EntryThumb entry={e} />
                 <span className="min-w-0 flex-1">
                   <EntryTitle entry={e} />
-                  <span className="block text-sm text-muted">
+                  <span className="block truncate text-sm text-muted">
                     {when}
-                    {e.confirmed && e.status !== "eaten" && ` · ${Status.label}`}
+                    {e.confirmed && e.status === "swapped" && ` · ${Status.label}`}
+                    {entryPlanned(e) && ` · planned: ${entryPlanned(e)}`}
                   </span>
                 </span>
               </EntryLink>
@@ -82,7 +83,7 @@ export function CheckInCard() {
                 {!e.confirmed ? (
                   <Button
                     disabled={log.isPending}
-                    aria-label={`Ate ${entryTitle(e)}`}
+                    aria-label={confirmLabel(e, today)}
                     onClick={() => log.mutate({ date: e.date, meal: e.meal, status: e.status }, { onSuccess: () => touch(e) })}
                   >
                     <Check size={18} aria-hidden="true" strokeWidth={2.5} />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { HistoryEntryWire } from "../../../../shared/mealHistory";
-import { entryPlanned, entryRecipePath, entryTitle } from "./format";
+import { confirmLabel, entryPlanned, entryRecipePath, entryTitle } from "./format";
 
 const entry = (over: Partial<HistoryEntryWire>): HistoryEntryWire => ({
   date: "2026-11-24",
@@ -46,6 +46,14 @@ describe("entryTitle", () => {
 
   it("calls skipped leftovers leftovers, not the dinner they came from", () => {
     expect(entryPlanned(entry({ ...planned, plannedKind: "leftovers", status: "skipped" }))).toBe("Leftovers");
+  });
+});
+
+describe("confirmLabel", () => {
+  it("names the recipe when eaten, and the meal otherwise", () => {
+    expect(confirmLabel(entry({ ...planned, recipe: sandwiches }), "2026-11-24")).toBe("Ate Bacon and Egg Breakfast Sandwiches");
+    expect(confirmLabel(entry({ status: "ate_out", plannedKind: "eat_out", plannedText: null, plannedTitle: null }), "2026-11-24")).toBe("Ate out for today's dinner");
+    expect(confirmLabel(entry({ status: "skipped", meal: "lunch" }), "2026-11-25")).toBe("Skipped for yesterday's lunch");
   });
 });
 
