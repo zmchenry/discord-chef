@@ -1,4 +1,4 @@
-import { Ban, Check, Copy, Repeat, Search, Trash2, Utensils, X, type LucideIcon } from "lucide-react";
+import { Ban, Check, Copy, Lock, LockOpen, Repeat, Search, Trash2, Utensils, X, type LucideIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -133,6 +133,24 @@ export function SlotSheet({
           </>
         )}
         {slot && <PortionSection weekId={weekId} date={day.date} meal={meal} />}
+        {slot && (
+          <button
+            type="button"
+            aria-pressed={slot.locked}
+            onClick={() => onApply([{ date: day.date, meal, set: { ...slotToSet(slot), locked: !slot.locked } }])}
+            className="pressable flex min-h-14 w-full items-center gap-3 rounded-sm bg-surface px-3 py-2 text-left text-text"
+          >
+            {slot.locked ? (
+              <Lock size={18} strokeWidth={2.5} className="shrink-0 text-primary" aria-hidden="true" />
+            ) : (
+              <LockOpen size={18} className="shrink-0 text-muted" aria-hidden="true" />
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">{slot.locked ? "Locked" : "Lock this meal"}</span>
+              <span className="block text-sm text-muted">Replan leaves a locked meal as it is.</span>
+            </span>
+          </button>
+        )}
         {slot && copying && (
           <section aria-label="Copy to other days" className="rounded-sm bg-surface p-3">
             <p className="m-0 flex items-center gap-2 text-sm font-semibold">

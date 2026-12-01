@@ -1,39 +1,20 @@
-import {
-  CalendarCog,
-  CalendarOff,
-  Check,
-  ClipboardCheck,
-  FlaskConical,
-  Gauge,
-  History,
-  CookingPot,
-  Coffee,
-  RefreshCw,
-  RotateCcw,
-  ShoppingBasket,
-  Sparkles,
-  Tag,
-} from "lucide-react";
+import { ClipboardCheck, CookingPot, Coffee, RotateCcw, ShoppingBasket } from "lucide-react";
 import { useCallback, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import type { Meal } from "../../../../shared/schema";
-import { addDays, sundayOf, todayIn, weekIdSchema, type WeekSlot, type WeekView } from "../../../../shared/planningApi";
+import { addDays, sundayOf, todayIn, weekIdSchema, type WeekView } from "../../../../shared/planningApi";
 import { OverflowMenu, type MenuItem } from "../../components/OverflowMenu";
 import { Button, PageHeader, StateMessage } from "../../components/ui";
 import { cx } from "../../lib/cx";
-import { useCalendarRefresh } from "../calendarRefresh/api";
-import { CalendarFreshness } from "../calendarRefresh/CalendarFreshness";
 import { ClashBanner } from "../calendarRefresh/ClashBanner";
 import { useFillBreakfastLunch } from "../guidedDinners/api";
 import { PlanDinnersFlow } from "../guidedDinners/PlanDinnersFlow";
-import { CheckInCard } from "../mealHistory/CheckInCard";
-import { TodayCard } from "../nutrition/TodayCard";
 import { DayCard } from "./DayCard";
-import { money, shortDate } from "./format";
-import { RecommendationCard } from "./RecommendationCard";
+import { shortDate } from "./format";
+import { primaryFor, type Action } from "./primary";
 import { ReviewView } from "./ReviewView";
-import { slotToSet, useReplan, useSlotMutation, useWeek, useWeekAction, type SlotChange } from "./queries";
+import { useReplan, useSlotMutation, useWeek, type SlotChange } from "./queries";
 import { ReplanDialog } from "./ReplanDialog";
 import { SlotSheet } from "./SlotSheet";
 
@@ -49,7 +30,6 @@ export function WeekPage() {
   const [open, setOpen] = useState<{ date: string; meal: Meal } | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const slotMutation = useSlotMutation(weekId);
-  const autofill = useWeekAction(weekId, "autofill");
   const replan = useReplan(weekId);
   const [replanOpen, setReplanOpen] = useState(false);
   const [planning, setPlanning] = useState(false);
@@ -57,46 +37,29 @@ export function WeekPage() {
   const closeReplan = useCallback(() => setReplanOpen(false), []);
   const apply = useCallback((changes: SlotChange[]) => slotMutation.mutate(changes), [slotMutation]);
   const close = useCallback(() => setOpen(null), []);
-  const refresh = useCalendarRefresh();
   const navigate = useNavigate();
-  const plan = week.data ? primaryFor(week.data) : null;
+  const plan = week.data ? primaryFor(week.data, todayIn()) : null;
 
-  // One primary action in the sticky bar, chosen by the week's state; the
-  // rest sit behind the header's more-actions button.
   const run = (a: Action) =>
     a === "plan"
       ? setPlanning(true)
       : a === "fillBL"
         ? fillBL.mutate(false)
-        : a === "autofill"
-          ? autofill.mutate()
-          : a === "review"
-            ? setReviewing(true)
-            : navigate(`/shop?week=${weekId}`);
+        : a === "review"
+          ? setReviewing(true)
+          : navigate(`/shop?week=${weekId}`);
   const menu: MenuItem[] = [];
   if (week.data && plan) {
-    if (week.data.summary.filled > 0)
-      menu.push({ label: "Replan week", icon: RotateCcw, onSelect: () => setReplanOpen(true), disabled: replan.isPending });
-    if (plan.primary !== "plan") menu.push({ label: "Plan dinners", icon: CookingPot, onSelect: () => run("plan") });
+    const { status, changedSinceFinish, summary } = week.data;
+    if (plan.primary !== "plan" && plan.openDinners > 0) menu.push({ label: "Plan dinners", icon: CookingPot, onSelect: () => run("plan") });
     if (plan.primary !== "fillBL" && plan.openBL > 0)
       menu.push({ label: "Fill breakfasts & lunches", icon: Coffee, onSelect: () => run("fillBL"), disabled: fillBL.isPending });
-    if (plan.primary !== "autofill" && plan.open > 0)
-      menu.push({ label: autofillLabel(plan.open), icon: Sparkles, onSelect: () => run("autofill") });
-    if (plan.primary !== "review")
-      menu.push({
-        label: week.data.status === "planned" ? "Save changes" : "Finish week",
-        icon: ClipboardCheck,
-        onSelect: () => run("review"),
-      });
-    if (plan.primary !== "shop" && week.data.status === "planned")
+    if (summary.filled > 0)
+      menu.push({ label: "Replan week", icon: RotateCcw, onSelect: () => setReplanOpen(true), disabled: replan.isPending });
+    if (plan.primary !== "review" && summary.filled > 0 && (status === "draft" || changedSinceFinish))
+      menu.push({ label: status === "planned" ? "Save changes" : "Finish week", icon: ClipboardCheck, onSelect: () => run("review") });
+    if (plan.primary !== "shop" && status === "planned")
       menu.push({ label: "Shopping list", icon: ShoppingBasket, onSelect: () => run("shop") });
-    if (week.data.calendar !== "none")
-      menu.push({ label: "Refresh calendar", icon: RefreshCw, onSelect: () => refresh.mutate(), disabled: refresh.isPending });
-    menu.push({ label: "Meal history", icon: History, onSelect: () => navigate("/history") });
-    menu.push({ label: "Nutrition", icon: Gauge, onSelect: () => navigate(`/week/nutrition?view=week&week=${weekId}`) });
-    menu.push({ label: "Day scratch pad", icon: FlaskConical, onSelect: () => navigate(`/plan/scratch${weekId === thisWeek ? "" : `?date=${weekId}`}`) });
-    menu.push({ label: "Day themes", icon: Tag, onSelect: () => navigate("/more/themes") });
-    menu.push({ label: "Calendar settings", icon: CalendarCog, onSelect: () => navigate("/more/calendar") });
   }
 
   const choose = (id: string) => {
@@ -113,7 +76,7 @@ export function WeekPage() {
               <Button
                 className="w-full lg:w-auto lg:px-6"
                 onClick={() => run(plan.primary)}
-                disabled={(plan.primary === "autofill" && autofill.isPending) || (plan.primary === "fillBL" && fillBL.isPending)}
+                disabled={plan.primary === "fillBL" && fillBL.isPending}
               >
                 {plan.primary === "plan" ? (
                   <>
@@ -124,11 +87,6 @@ export function WeekPage() {
                   <>
                     <Coffee size={18} aria-hidden="true" />
                     {fillBL.isPending ? "Filling…" : "Fill breakfasts & lunches"}
-                  </>
-                ) : plan.primary === "autofill" ? (
-                  <>
-                    <Sparkles size={18} aria-hidden="true" />
-                    {autofill.isPending ? "Filling…" : autofillLabel(plan.open)}
                   </>
                 ) : plan.primary === "review" ? (
                   week.data?.status === "planned" ? "Save changes" : "Finish week"
@@ -178,7 +136,6 @@ export function WeekPage() {
           ))}
         </div>
       </div>
-      {weekId === thisWeek && <TodayCard className="mx-4 mb-3" />}
 
       {week.isPending ? (
         <StateMessage title="Loading the week…" />
@@ -218,23 +175,6 @@ export function WeekPage() {
   );
 }
 
-type Action = "plan" | "fillBL" | "autofill" | "review" | "shop";
-
-// Dinners missing: plan them (the guided flow). Dinners done but breakfasts
-// or lunches open: fill those by the household rules. Anything else still
-// empty: auto-fill. All filled but still a draft: finish it. Planned: go
-// shopping (changes after finishing are saved from the menu).
-function primaryFor(week: WeekView): { primary: Action; open: number; openBL: number } {
-  const open = week.summary.total - week.summary.filled;
-  const openDinners = week.days.filter((d) => !week.slots.some((s) => s.date === d.date && s.meal === "dinner")).length;
-  const openBL = 14 - week.slots.filter((s) => s.meal !== "dinner").length;
-  const primary: Action =
-    openDinners > 0 ? "plan" : openBL > 0 ? "fillBL" : open > 0 ? "autofill" : week.status === "draft" || week.changedSinceFinish ? "review" : "shop";
-  return { open, openBL, primary };
-}
-
-const autofillLabel = (n: number) => `Auto-fill ${n} meal${n === 1 ? "" : "s"}`;
-
 function WeekBody({
   week,
   onOpen,
@@ -246,37 +186,21 @@ function WeekBody({
   onApply: (changes: SlotChange[]) => void;
   primary: ReactNode;
 }) {
-  const toggleLock = (slot: WeekSlot) =>
-    onApply([{ date: slot.date, meal: slot.meal, set: { ...slotToSet(slot), locked: !slot.locked } }]);
-
   return (
     <>
-      <SummaryBar week={week} />
-      <div className="grid grid-cols-1 gap-3 px-4 pt-3">
-        {week.status === "planned" && (
-          <p className="m-0 flex items-center gap-2 rounded-sm bg-accent-soft px-3 py-2 text-sm font-semibold text-accent">
-            <Check size={16} aria-hidden="true" /> Planned. You can still change anything.
-          </p>
-        )}
-        {week.calendar !== "none" && <CalendarFreshness fetchedAt={week.calendarFetchedAt} />}
-        {week.calendar === "error" && (
-          <p className="m-0 flex items-center gap-2 text-sm text-muted">
-            <CalendarOff size={16} aria-hidden="true" /> Couldn't read the calendar this time.
-          </p>
-        )}
-        {week.days.some((d) => d.date === todayIn()) && <CheckInCard />}
-        <ClashBanner weekId={week.id} clashes={week.clashes} onApply={onApply} onOpen={onOpen} />
-        <RecommendationCard weekId={week.id} days={week.days} onAccept={onApply} />
-      </div>
-      {/* Phone: one column. Desktop: a board, several days side by side. */}
-      <div className="grid grid-cols-1 gap-3 px-4 pt-3 lg:grid-cols-[repeat(auto-fill,minmax(300px,1fr))] lg:items-start lg:gap-4">
+      {week.clashes.length > 0 && (
+        <div className="grid grid-cols-1 gap-3 px-4">
+          <ClashBanner weekId={week.id} clashes={week.clashes} onApply={onApply} onOpen={onOpen} />
+        </div>
+      )}
+      <div className="grid grid-cols-1 gap-3 px-4 pt-1 lg:grid-cols-[repeat(auto-fill,minmax(300px,1fr))] lg:items-start lg:gap-4">
         {week.days.map((day) => (
           <DayCard
             key={day.date}
             day={day}
             slots={week.slots.filter((s) => s.date === day.date)}
+            today={day.date === todayIn()}
             onOpen={(meal) => onOpen(day.date, meal)}
-            onToggleLock={toggleLock}
           />
         ))}
       </div>
@@ -284,25 +208,5 @@ function WeekBody({
         {primary}
       </div>
     </>
-  );
-}
-
-function SummaryBar({ week }: { week: WeekView }) {
-  const { filled, total, shared, estCostCents } = week.summary;
-  return (
-    <div className="sticky top-0 z-[5] border-b border-border bg-bg px-4 py-2 lg:top-16" aria-live="polite">
-      <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-bold">
-          {filled}/{total} planned
-        </span>
-        <span className="text-muted">
-          {shared.length} shared ingredient{shared.length === 1 ? "" : "s"}
-          {estCostCents !== null && ` · ${money(estCostCents)} est.`}
-        </span>
-      </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
-        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(filled / total) * 100}%` }} />
-      </div>
-    </div>
   );
 }
