@@ -80,6 +80,7 @@ export const toItemView = (r: ItemRow, stores: readonly StoreRef[]): ShoppingIte
   checkedAt: r.checked_at,
   checkedBy: r.checked_by,
   storeId: itemStoreId(r.store_id, r.pin_store_id, stores),
+  usualStoreId: itemStoreId(null, r.pin_store_id, stores),
   replaces: strings(r.replaces ?? '[]'),
 })
 

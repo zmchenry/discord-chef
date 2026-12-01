@@ -54,16 +54,29 @@ test("Liz builds the Walmart order, and what Walmart didn't have goes on the Pub
   await expect(page.getByRole("tab", { name: /Publix trip/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("Which store moves an item for every week", async ({ page }) => {
+test("Which store shows where each item goes every week, and a this-week move as a note", async ({ page }) => {
   const calls = await mockApi(page);
   await page.goto(`/shop?week=${WEEK}`);
+  await page.getByText("Bell peppers", { exact: true }).click();
+  await page.getByRole("button", { name: "Done with the order" }).click();
+  await page.getByRole("button", { name: "Get them at Publix this week" }).click();
+  await expect(page.getByRole("tab", { name: /Publix trip/ })).toContainText("5 to get");
+
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: /Which store/ }).click();
-
   const sheet = page.getByRole("dialog", { name: "Which store" });
   await expect(sheet.getByRole("region")).toHaveText([/^Publix · 1/, /^Walmart · 5/]);
-  await expect(sheet.getByRole("region", { name: "At Publix" }).getByText("Sliced deli turkey")).toBeVisible();
-  await sheet.getByRole("button", { name: "Move Bagels to Publix" }).click();
-  expect(calls.moved).toEqual([{ items: [{ id: 102, storeId: 2 }], remember: true }]);
-  await expect(sheet.getByRole("button", { name: "Move Bagels to Walmart" })).toBeVisible();
+  const publix = sheet.getByRole("region", { name: "At Publix" });
+  await expect(publix.getByText("Sliced deli turkey")).toBeVisible();
+  await expect(publix.getByText("Chili crisp")).toHaveCount(0);
+  const chili = sheet.getByRole("button", { name: "Move Chili crisp to Publix" });
+  await expect(chili).toContainText("3 tbsp · Publix this week");
+  await expect(sheet.getByRole("button", { name: "Move Bell peppers to Publix" })).not.toContainText("this week");
+
+  await chili.click();
+  expect(calls.moved.at(-1)).toEqual({ items: [{ id: 103, storeId: 2 }], remember: true });
+  await expect(sheet.getByRole("region")).toHaveText([/^Publix · 2/, /^Walmart · 4/]);
+  const remembered = publix.getByRole("button", { name: "Move Chili crisp to Walmart" });
+  await expect(remembered).toBeVisible();
+  await expect(remembered).not.toContainText("this week");
 });

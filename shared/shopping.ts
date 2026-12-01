@@ -17,6 +17,9 @@ import {
 export const shoppingItemViewSchema = shoppingItemSchema.extend({
   amount: z.string().nullable(),
   storeId: z.number().int().nullable(),
+  // Where it's bought every week: the pin, else the default store. Differs
+  // from storeId when it was moved for this week only.
+  usualStoreId: z.number().int().nullable().optional(),
   // The ingredient is in the pantry (on hand, not low). Unchecked, the
   // item goes in the "Already have" group (shared/shopping/pantry.ts).
   onHand: z.boolean().optional(),

@@ -113,13 +113,15 @@ export const useMoveItems = (weekId: string) =>
   useWeekWrite(
     weekId,
     (input: ItemStoresInput) => shoppingApi.moveItems(weekId, input),
-    (week, { items }) => ({
+    (week, { items, remember }) => ({
       ...week,
       lists: week.lists.map((l) => ({
         ...l,
         items: l.items.map((i) => {
           const to = items.find((m) => m.id === i.id)?.storeId;
-          return to === undefined || to === i.storeId ? i : { ...i, storeId: to, checkedAt: null, checkedBy: null };
+          if (to === undefined) return i;
+          const moved = remember ? { ...i, storeId: to, usualStoreId: to } : { ...i, storeId: to };
+          return to === i.storeId ? moved : { ...moved, checkedAt: null, checkedBy: null };
         }),
       })),
     }),

@@ -233,6 +233,7 @@ function shoppingWeek(start: string): ShoppingWeekResponse {
     checkedAt: null,
     checkedBy: null,
     storeId,
+    usualStoreId: storeId,
     replaces: [],
     ...extra,
   });
@@ -434,7 +435,8 @@ export async function mockApi(page: Page, { full = false, reviewed = false }: { 
         calls.moved.push(body);
         editItems(start, (i) => {
           const to = body.items.find((m) => m.id === i.id)?.storeId;
-          return to === undefined ? i : { ...i, storeId: to, checkedAt: to === i.storeId ? i.checkedAt : null };
+          if (to === undefined) return i;
+          return { ...i, storeId: to, usualStoreId: body.remember ? to : i.usualStoreId, checkedAt: to === i.storeId ? i.checkedAt : null };
         });
         return json(listFor(start));
       }

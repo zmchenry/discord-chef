@@ -117,10 +117,10 @@ describe('API', () => {
   })
 
   it('moves what Walmart did not have to Publix for this week only', async () => {
-    const { week, publix } = await plannedWeek()
+    const { week, walmart, publix } = await plannedWeek()
     const { mustard, 'wheat bread': bread } = byName(week)
     const moved = await move([{ id: mustard.id, storeId: publix.id }], false)
-    expect(byName(moved).mustard.storeId).toBe(publix.id)
+    expect(byName(moved).mustard).toMatchObject({ storeId: publix.id, usualStoreId: walmart.id })
     expect(byName(moved)['wheat bread'].storeId).not.toBe(publix.id)
     const pins = await testDb.db.prepare('SELECT count(*) AS n FROM ingredients WHERE store_id IS NOT NULL').first<number>('n')
     expect(pins).toBe(0)
@@ -128,6 +128,13 @@ describe('API', () => {
     const rebuilt = await json<ShoppingWeekResponse>(devRequest('POST', `/api/weeks/${WEEK}/shopping/generate`, {}))
     expect(byName(rebuilt).mustard.storeId).toBe(publix.id)
     expect(byName(rebuilt)['wheat bread'].id).toBe(bread.id)
+
+    const remembered = await move([{ id: mustard.id, storeId: walmart.id }], true)
+    expect(byName(remembered).mustard).toMatchObject({ storeId: walmart.id, usualStoreId: walmart.id })
+    const toPublix = await move([{ id: mustard.id, storeId: publix.id }], true)
+    expect(byName(toPublix).mustard).toMatchObject({ storeId: publix.id, usualStoreId: publix.id })
+    const override = await testDb.db.prepare('SELECT store_id FROM shopping_items WHERE id = ?1').bind(mustard.id).first('store_id')
+    expect(override).toBeNull()
   })
 
   it('keeps check marks with the store the item is bought at', async () => {

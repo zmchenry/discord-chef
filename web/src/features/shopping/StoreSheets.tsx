@@ -21,14 +21,21 @@ export function WhichStore({
 }) {
   const titleId = useId();
   const groups = splitByStore(
-    [...items].sort((a, b) => a.name.localeCompare(b.name)),
+    [...items].sort((a, b) => a.name.localeCompare(b.name)).map((item) => ({ item, storeId: item.usualStoreId ?? item.storeId })),
     stores,
   ).sort((a, b) => Number(a.store.isDefault) - Number(b.store.isDefault));
+  const thisWeek = (item: ShoppingItemView, usual: number) =>
+    item.storeId !== usual ? stores.find((s) => s.id === item.storeId)?.name : undefined;
   const other = (storeId: number) => stores.find((s) => s.id !== storeId) ?? null;
   return (
     <Sheet labelledBy={titleId} onClose={onClose} className="h-[88dvh]">
       <div className="flex items-center gap-2 px-3 pt-2">
-        <button type="button" onClick={onClose} aria-label="Close" className="pressable grid size-11 place-items-center rounded-full text-text">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="pressable grid size-11 place-items-center rounded-full text-text"
+        >
           <X size={22} aria-hidden="true" />
         </button>
         <h2 id={titleId} className="m-0 text-xl">
@@ -47,25 +54,32 @@ export function WhichStore({
               {here.length > 0 && to && (
                 <Card className="overflow-hidden">
                   <ul className="m-0 list-none p-0">
-                    {here.map((item) => (
-                      <li key={item.id} className="border-b border-border last:border-b-0">
-                        <button
-                          type="button"
-                          onClick={() => onMove(item, to.id)}
-                          aria-label={`Move ${displayIngredientName(item.name)} to ${to.name}`}
-                          className="pressable flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left"
-                        >
-                          <span className="grid min-w-0 flex-1 leading-tight">
-                            <span className="font-bold">{displayIngredientName(item.name)}</span>
-                            {item.amount && <span className="text-[13px] text-muted">{item.amount}</span>}
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-accent">
-                            <ArrowRight size={16} aria-hidden="true" />
-                            {to.name}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                    {here.map(({ item }) => {
+                      const elsewhere = thisWeek(item, store.id);
+                      return (
+                        <li key={item.id} className="border-b border-border last:border-b-0">
+                          <button
+                            type="button"
+                            onClick={() => onMove(item, to.id)}
+                            aria-label={`Move ${displayIngredientName(item.name)} to ${to.name}`}
+                            className="pressable flex min-h-14 w-full items-center gap-3 px-3.5 py-2 text-left"
+                          >
+                            <span className="grid min-w-0 flex-1 leading-tight">
+                              <span className="font-bold">{displayIngredientName(item.name)}</span>
+                              {(item.amount || elsewhere) && (
+                                <span className="text-[13px] text-muted">
+                                  {[item.amount, elsewhere && `${elsewhere} this week`].filter(Boolean).join(" · ")}
+                                </span>
+                              )}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1 text-[13px] font-bold text-accent">
+                              <ArrowRight size={16} aria-hidden="true" />
+                              {to.name}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </Card>
               )}
@@ -109,7 +123,11 @@ export function OrderDone({
         <Button variant="secondary" onClick={onClose} className="w-full">
           Leave {left.length === 1 ? "it" : "them"} on the {store.name} list
         </Button>
-        {to && <p className="m-0 text-[13px] text-muted">Only this week. Next week {left.length === 1 ? "it starts" : "they start"} at {store.name} again.</p>}
+        {to && (
+          <p className="m-0 text-[13px] text-muted">
+            Only this week. Next week {left.length === 1 ? "it starts" : "they start"} at {store.name} again.
+          </p>
+        )}
       </div>
     </Sheet>
   );
