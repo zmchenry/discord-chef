@@ -12,25 +12,33 @@ import { Miniflare } from 'miniflare'
 // Each test gets its own fresh instance so tests cannot see each other's rows.
 const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../migrations')
 
+// D1Database#exec only accepts one statement per line, so multi-line
+// statements need real splitting. Line comments are stripped first so a
+// comment-only chunk is never prepared. Migrations must not contain ';'
+// inside comments or string literals, nor '--' inside string literals
+// (0001_init.sql says so at the top).
+function splitStatements(sql: string): string[] {
+  const code = sql
+    .split('\n')
+    .map((line) => line.replace(/--.*$/, ''))
+    .join('\n')
+  return code
+    .split(';')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
 async function readMigrationStatements(select: (file: string) => boolean = () => true): Promise<string[]> {
   const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql') && select(f)).sort()
   const statements: string[] = []
-  for (const file of files) {
-    const sql = await readFile(path.join(MIGRATIONS_DIR, file), 'utf-8')
-    // D1Database#exec only accepts one statement per line, so multi-line
-    // statements need real splitting. Line comments are stripped first so a
-    // comment-only chunk is never prepared. Migrations must not contain ';'
-    // inside comments or string literals, nor '--' inside string literals
-    // (0001_init.sql says so at the top).
-    const code = sql
-      .split('\n')
-      .map((line) => line.replace(/--.*$/, ''))
-      .join('\n')
-    for (const stmt of code.split(';').map((s) => s.trim())) {
-      if (stmt) statements.push(stmt)
-    }
-  }
+  for (const file of files) statements.push(...splitStatements(await readFile(path.join(MIGRATIONS_DIR, file), 'utf-8')))
   return statements
+}
+
+export async function applySqlFile(db: D1Database, file: string): Promise<void> {
+  for (const stmt of splitStatements(await readFile(file, 'utf-8'))) {
+    await db.prepare(stmt).run()
+  }
 }
 
 export interface TestDb {
