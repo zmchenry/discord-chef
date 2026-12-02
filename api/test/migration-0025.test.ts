@@ -15,6 +15,8 @@ const BEEF_BOWL = 'eef5669f-6dbd-4fb1-94ec-152f432cc6a8'
 const BUTTER_CHICKEN = 'b3804a45-a3c5-4967-8425-d09a67018df4'
 const MUFFINS = 'c8055750-a5d3-46d3-a171-85ee18f9c25c'
 const KALE_PESTO = '484d04dc-edba-4d00-84a2-d3b2ee0a5f68'
+const CHOPPED_CHEESE = 'c5d4a40a-79a5-4b6c-8fa6-7e631a5bf776'
+const BLT = '0032a303-2b1b-4637-aa21-8f2f11dc6697'
 const NEW_INGREDIENTS = [
   'ground cumin',
   'cayenne pepper',
@@ -82,6 +84,8 @@ it('fills the four recipes from their pages', async () => {
 
   const servings = await Promise.all([BEEF_BOWL, BUTTER_CHICKEN, MUFFINS, KALE_PESTO].map(async (id) => (await recipe(db, id))!.servings))
   expect(servings).toEqual([3, 3, 8, 4])
+  expect((await recipe(db, CHOPPED_CHEESE))!.servings).toBe(1)
+  expect((await recipe(db, BLT))!.servings).toBe(1)
 
   for (const id of [BEEF_BOWL, BUTTER_CHICKEN, MUFFINS, KALE_PESTO]) {
     const r = (await recipe(db, id))!
@@ -126,7 +130,7 @@ it('changes nothing the second time', async () => {
 it('leaves a recipe a person has edited alone', async () => {
   const db = await productionCopy()
   await db.prepare(`UPDATE recipe_ingredients SET raw_text = 'Romaine' WHERE recipe_id = ?1 AND position = 4`).bind(BEEF_BOWL).run()
-  await db.prepare('UPDATE recipes SET servings = 2 WHERE id = ?1').bind(KALE_PESTO).run()
+  await db.prepare('UPDATE recipes SET servings = 2 WHERE id IN (?1, ?2)').bind(KALE_PESTO, CHOPPED_CHEESE).run()
   const before = { beef: await lines(db, BEEF_BOWL), kale: await lines(db, KALE_PESTO) }
 
   await applyMigration(db, '0025')
@@ -135,6 +139,8 @@ it('leaves a recipe a person has edited alone', async () => {
   expect(await lines(db, KALE_PESTO)).toEqual(before.kale)
   expect((await recipe(db, BEEF_BOWL))!.instructions).toBe('[]')
   expect((await recipe(db, KALE_PESTO))!.servings).toBe(2)
+  expect((await recipe(db, CHOPPED_CHEESE))!.servings).toBe(2)
+  expect((await recipe(db, BLT))!.servings).toBe(1)
   expect((await recipe(db, BUTTER_CHICKEN))!.servings).toBe(3)
   const created = await db.prepare(`SELECT name FROM ingredients WHERE name IN ('walnuts', 'cayenne pepper', 'ground cumin') ORDER BY name`).all()
   expect(created.results).toEqual([{ name: 'ground cumin' }])

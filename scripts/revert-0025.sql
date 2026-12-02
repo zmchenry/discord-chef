@@ -106,6 +106,9 @@ UPDATE recipes SET instructions = '[]', servings = NULL,
     updated_at = unixepoch() * 1000
   WHERE id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c' AND EXISTS (SELECT 1 FROM _r0025 WHERE recipe_id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c');
 
+UPDATE recipes SET servings = NULL, updated_at = unixepoch() * 1000 WHERE id = 'c5d4a40a-79a5-4b6c-8fa6-7e631a5bf776' AND servings = 1;
+UPDATE recipes SET servings = NULL, updated_at = unixepoch() * 1000 WHERE id = '0032a303-2b1b-4637-aa21-8f2f11dc6697' AND servings = 1;
+
 DELETE FROM ingredients WHERE name IN ('ground cumin', 'cayenne pepper', 'plain non-fat yogurt', 'pickled jalapeños', 'chicken thighs', 'lemon juice', 'garam masala', 'ginger', 'tomato passata', 'heavy cream', 'basmati rice', 'walnuts', 'cherry tomatoes', 'fresh mozzarella', 'fine sea salt')
   AND EXISTS (SELECT 1 FROM _r0025)
   AND NOT EXISTS (SELECT 1 FROM recipe_ingredients WHERE recipe_ingredients.ingredient_id = ingredients.id) AND NOT EXISTS (SELECT 1 FROM shopping_items WHERE shopping_items.ingredient_id = ingredients.id) AND NOT EXISTS (SELECT 1 FROM check_events WHERE check_events.ingredient_id = ingredients.id) AND NOT EXISTS (SELECT 1 FROM pantry WHERE pantry.ingredient_id = ingredients.id) AND NOT EXISTS (SELECT 1 FROM ingredient_prices WHERE ingredient_prices.ingredient_id = ingredients.id) AND NOT EXISTS (SELECT 1 FROM receipt_lines WHERE receipt_lines.ingredient_id = ingredients.id) AND NOT EXISTS (SELECT 1 FROM grocery_choices WHERE grocery_choices.swap_ingredient_id = ingredients.id);

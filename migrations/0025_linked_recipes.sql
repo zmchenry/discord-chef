@@ -2,7 +2,8 @@
 -- 4 linked recipes' own pages, in the pages' order. Data only. A recipe is filled only while it
 -- is exactly as in the 2026-12-01 export, so a fresh database (tests) and anything a person has
 -- edited stay as they are. The estimates row is stamped so the nutrition cron leaves lines the
--- page gives no amount alone.
+-- page gives no amount alone. Chopped Cheese and Bacon and Lettuce Sandwiches are one sandwich
+-- each (Zach, 2026-12-02).
 
 CREATE TABLE IF NOT EXISTS _m0025 (recipe_id TEXT PRIMARY KEY);
 
@@ -196,5 +197,8 @@ UPDATE recipes SET instructions = '[{"title":null,"text":"Preheat the oven to 40
   WHERE id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c' AND EXISTS (SELECT 1 FROM _m0025 WHERE recipe_id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c');
 UPDATE recipe_amount_estimates SET lines = '[]', recipe_updated_at = (SELECT updated_at FROM recipes WHERE id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c')
   WHERE recipe_id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c' AND EXISTS (SELECT 1 FROM _m0025 WHERE recipe_id = 'c8055750-a5d3-46d3-a171-85ee18f9c25c');
+
+UPDATE recipes SET servings = 1, updated_at = unixepoch() * 1000 WHERE id = 'c5d4a40a-79a5-4b6c-8fa6-7e631a5bf776' AND servings IS NULL;
+UPDATE recipes SET servings = 1, updated_at = unixepoch() * 1000 WHERE id = '0032a303-2b1b-4637-aa21-8f2f11dc6697' AND servings IS NULL;
 
 DROP TABLE _m0025;
