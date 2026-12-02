@@ -86,6 +86,11 @@ describe('extractJsonLdRecipe', () => {
     expect(extractJsonLdRecipe(html)).toMatchObject(expected)
   })
 
+  it('reads a block with raw control characters inside its strings', () => {
+    const html = `<script type="application/ld+json">{"@type": "Recipe", "name": "Easy Blueberry\nMuffins", "description": "Soft\tand\u0007 tall", "recipeIngredient": ["1 egg"]}</script>`
+    expect(extractJsonLdRecipe(html)).toMatchObject({ title: 'Easy Blueberry Muffins', description: 'Soft and tall', ingredients: ['1 egg'] })
+  })
+
   it('returns null with no JSON-LD', () => {
     expect(extractJsonLdRecipe(NONE)).toBeNull()
   })

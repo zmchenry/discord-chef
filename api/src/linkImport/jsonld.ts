@@ -29,7 +29,14 @@ function parseBlocks(html: string): Json[] {
     try {
       out.push(JSON.parse(body))
     } catch {
-      // Malformed block: skip it, others on the page may be fine.
+      try {
+        // Some sites leave raw newlines and other control characters inside strings, which JSON
+        // forbids. Outside a string they can only be whitespace, so a space is safe everywhere.
+        // eslint-disable-next-line no-control-regex
+        out.push(JSON.parse(body.replace(/[\u0000-\u001f]+/g, ' ')))
+      } catch {
+        // Malformed block: skip it, others on the page may be fine.
+      }
     }
   }
   return out
