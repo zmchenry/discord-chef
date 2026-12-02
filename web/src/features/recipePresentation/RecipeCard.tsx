@@ -6,12 +6,19 @@ import { Card } from "../../components/ui";
 import { formatMinutes, totalMinutes } from "../../lib/recipeForm";
 import { TagPill } from "./pills";
 
+const CARD_TAG_COUNT = 3;
+
+function cardTags(tags: string[]): string[] {
+  const first = tags.filter((t) => t === "suggested");
+  return [...first, ...tags.filter((t) => t !== "suggested")].slice(0, CARD_TAG_COUNT);
+}
+
 // A browse card on the Recipes list: the photo (or the emoji tile) on the
 // left, the bold title, "40 min · serves 4" and up to three tags.
 export function RecipeCard({ recipe }: { recipe: RecipeSummary }) {
   const time = formatMinutes(totalMinutes(recipe));
   const meta = [time, recipe.servings ? `serves ${recipe.servings}` : null].filter(Boolean).join(" · ");
-  const tags = recipe.tags.slice(0, 3);
+  const tags = cardTags(recipe.tags);
   const [broken, setBroken] = useState(false);
   return (
     <Card className="h-full overflow-hidden">
