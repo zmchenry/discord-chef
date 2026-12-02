@@ -6,8 +6,7 @@ const SUNDAY = new Date("2026-11-29T15:00:00-05:00");
 const NEXT = "2026-12-06";
 
 test("the Week tab's review card: quiet rows, one sheet of choices per row", async ({ page }) => {
-  const calls = await mockApi(page, { full: true });
-  await page.clock.setFixedTime(SUNDAY);
+  const calls = await mockApi(page, { full: true, now: SUNDAY });
   await page.goto(`/week?week=${NEXT}`);
 
   await expect(page.getByText("Groceries · 0 of 2 recipes")).toBeVisible();
@@ -55,8 +54,7 @@ test("the Week tab's review card: quiet rows, one sheet of choices per row", asy
 });
 
 test("Today on a Sunday with next week's dinners picked hands off to the review", async ({ page }) => {
-  await mockApi(page, { full: true });
-  await page.clock.setFixedTime(SUNDAY);
+  await mockApi(page, { full: true, now: SUNDAY });
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Groceries for next week");
   await expect(page.getByRole("link", { name: /Chicken and Zucchini Bake/ })).toBeVisible();
@@ -66,8 +64,7 @@ test("Today on a Sunday with next week's dinners picked hands off to the review"
 });
 
 test("after the review, the card says once which dinner came off and what left the list", async ({ page }) => {
-  const calls = await mockApi(page, { reviewed: true });
-  await page.clock.setFixedTime(SUNDAY);
+  const calls = await mockApi(page, { reviewed: true, now: SUNDAY });
   await page.goto(`/week?week=${NEXT}`);
   await expect(page.getByRole("link", { name: /Groceries reviewed/ })).toBeVisible();
   const line = page.getByText("Tacos came off Tuesday. Lean ground beef, taco seasoning and romaine lettuce left the list.");

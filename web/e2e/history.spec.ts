@@ -2,10 +2,6 @@ import { expect, test, type Locator } from "@playwright/test";
 
 import { mockApi, recipe } from "./mockApi";
 
-test.beforeEach(async ({ page }) => {
-  await mockApi(page);
-});
-
 async function rightEdgeInside(inner: Locator, outer: Locator) {
   const a = (await inner.boundingBox())!;
   const b = (await outer.boundingBox())!;
@@ -14,6 +10,7 @@ async function rightEdgeInside(inner: Locator, outer: Locator) {
 
 for (const width of [360, 412]) {
   test(`History's ••• stays inside its card at ${width}px`, async ({ page }) => {
+    await mockApi(page);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/history");
     const list = page.locator("section ul").first();
@@ -23,7 +20,7 @@ for (const width of [360, 412]) {
   });
 
   test(`Log's Planned / Out / Other stay inside the card at ${width}px`, async ({ page }) => {
-    await page.clock.setFixedTime(new Date("2026-12-01T20:40:00-05:00"));
+    await mockApi(page, { now: new Date("2026-12-01T20:40:00-05:00") });
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/today");
     await expect(page.getByRole("heading", { name: "How did today go?" })).toBeVisible();
@@ -35,6 +32,7 @@ for (const width of [360, 412]) {
 }
 
 test("an eaten recipe's title opens it; an ate-out shows what was planned", async ({ page }) => {
+  await mockApi(page);
   await page.goto("/history");
   const ateOut = page.getByRole("listitem").filter({ hasText: `planned: ${recipe.title}` });
   await expect(ateOut).toContainText(/^Ate out\w{3} · Breakfast · planned: /);
@@ -45,6 +43,7 @@ test("an eaten recipe's title opens it; an ate-out shows what was planned", asyn
 });
 
 test("at 1280px the ••• menu on a card's last row isn't clipped by the card", async ({ page }) => {
+  await mockApi(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/history");
   const list = page.locator("section ul").first();

@@ -6,6 +6,7 @@ import type { WeekView } from "../../shared/planningApi";
 import type { StructuredRecipe as Recipe } from "../../shared/recipePresentation";
 import type { RecipeSummary, Store } from "../../shared/schema";
 import type { ShoppingItemView, ShoppingWeekResponse } from "../../shared/shopping";
+import { addDays, localDate } from "../../shared/shopping/week";
 
 // Answers /api/* in the browser so the smoke test needs no Worker or D1.
 // Responses are typed against shared/schema.ts, so contract drift fails tsc.
@@ -69,7 +70,7 @@ const slotRecipes = new Map(
 
 // A week with one locked dinner, one auto-picked lunch, a typed dinner and a calendar chip.
 // `full` plans every meal of every day with the one recipe instead.
-function weekView(start: string, full = false): WeekView {
+function weekView(start: string, now: Date, full = false): WeekView {
   const day = (i: number) => new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10);
   const ref = { id: recipe.id, title: recipe.title, icon: recipe.icon, totalMinutes: 40 };
   return {
@@ -107,15 +108,13 @@ function weekView(start: string, full = false): WeekView {
       summary: { filled: 21, total: 21, estCostCents: null, shared: [] },
     }),
     calendar: "ok",
-    calendarFetchedAt: Date.now() - 12 * 60_000,
+    calendarFetchedAt: now.getTime() - 12 * 60_000,
     clashes: [],
   };
 }
 
-const isoDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-
-const historyEntry = (over: Partial<HistoryEntryWire>): HistoryEntryWire => ({
-  date: isoDay(-1),
+const historyEntry = (today: string, over: Partial<HistoryEntryWire>): HistoryEntryWire => ({
+  date: addDays(today, -1),
   meal: "dinner",
   status: "eaten",
   confirmed: false,
@@ -132,17 +131,17 @@ const historyEntry = (over: Partial<HistoryEntryWire>): HistoryEntryWire => ({
   ...over,
 });
 
-// A long unbroken title, an eaten recipe, and an ate-out that had a recipe planned.
-export const historyEntries: HistoryEntryWire[] = [
-  historyEntry({ meal: "dinner", plannedKind: "custom", plannedRecipeId: null, recipeId: null, recipe: null, plannedText: "Grandma'sFamousSlowCookerTurkeyChili", plannedTitle: "Grandma'sFamousSlowCookerTurkeyChili" }),
-  historyEntry({ meal: "lunch" }),
-  historyEntry({ meal: "breakfast", status: "ate_out", confirmed: true, recipeId: null, recipe: null }),
+// Yesterday: a long unbroken title, an eaten recipe, and an ate-out that had a recipe planned.
+const historyEntries = (today: string): HistoryEntryWire[] => [
+  historyEntry(today, { meal: "dinner", plannedKind: "custom", plannedRecipeId: null, recipeId: null, recipe: null, plannedText: "Grandma'sFamousSlowCookerTurkeyChili", plannedTitle: "Grandma'sFamousSlowCookerTurkeyChili" }),
+  historyEntry(today, { meal: "lunch" }),
+  historyEntry(today, { meal: "breakfast", status: "ate_out", confirmed: true, recipeId: null, recipe: null }),
 ];
 
-const historyResponse = (): HistoryResponse => ({
-  from: isoDay(-55),
-  to: isoDay(0),
-  entries: historyEntries,
+const historyResponse = (today: string): HistoryResponse => ({
+  from: addDays(today, -55),
+  to: today,
+  entries: historyEntries(today),
   stats: {
     meals: 3,
     cooked: 2,
@@ -283,11 +282,17 @@ export interface MockCalls {
 }
 
 // `reviewed`: every meal planned, the week finished and its groceries reviewed, and Tacos
-// taken off Tuesday since.
-export async function mockApi(page: Page, { full = false, reviewed = false }: { full?: boolean; reviewed?: boolean } = {}): Promise<MockCalls> {
+// taken off Tuesday since. `now` fixes the page's clock and dates the mock's history from it;
+// without it both run on the real clock.
+export async function mockApi(
+  page: Page,
+  { full = false, reviewed = false, now }: { full?: boolean; reviewed?: boolean; now?: Date } = {},
+): Promise<MockCalls> {
+  if (now) await page.clock.setFixedTime(now);
+  const clock = () => now ?? new Date();
   const weeks = new Map<string, WeekView>();
   const weekFor = (start: string) => {
-    if (!weeks.has(start)) weeks.set(start, { ...weekView(start, full || reviewed), ...(reviewed && { status: "planned" as const }) });
+    if (!weeks.has(start)) weeks.set(start, { ...weekView(start, clock(), full || reviewed), ...(reviewed && { status: "planned" as const }) });
     return weeks.get(start)!;
   };
   const reviews = new Map<string, GroceryReview>();
@@ -358,13 +363,13 @@ export async function mockApi(page: Page, { full = false, reviewed = false }: { 
         return json(next);
       }
       case url.pathname === "/api/history":
-        return json(historyResponse());
+        return json(historyResponse(localDate(clock())));
       case url.pathname === "/api/history/pending":
-        return json({ entries: [...historyEntries, ...logged] });
+        return json({ entries: [...historyEntries(localDate(clock())), ...logged] });
       case url.pathname === "/api/history/log" && route.request().method() === "PUT": {
         const body = route.request().postDataJSON();
         calls.logged.push(body);
-        const entry = historyEntry({ ...body, confirmed: true });
+        const entry = historyEntry(localDate(clock()), { ...body, confirmed: true });
         logged.splice(0, logged.length, ...logged.filter((e) => !(e.date === entry.date && e.meal === entry.meal)), entry);
         return json(entry);
       }
@@ -446,7 +451,7 @@ export async function mockApi(page: Page, { full = false, reviewed = false }: { 
         calls.checked.push({ id: itemId, checked });
         let found: ShoppingItemView | undefined;
         for (const start of lists.keys())
-          editItems(start, (i) => (i.id === itemId ? (found = { ...i, checkedAt: checked ? Date.now() : null }) : i));
+          editItems(start, (i) => (i.id === itemId ? (found = { ...i, checkedAt: checked ? clock().getTime() : null }) : i));
         return json(found);
       }
       case url.pathname === "/api/stores":

@@ -7,8 +7,7 @@ import { mockApi, recipe } from "./mockApi";
 const at = (iso: string) => new Date(iso);
 
 test("Tuesday 17:00 is cook: tonight's recipe at the planned servings", async ({ page }) => {
-  await mockApi(page);
-  await page.clock.setFixedTime(at("2026-12-01T17:00:00-05:00"));
+  await mockApi(page, { now: at("2026-12-01T17:00:00-05:00") });
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Tonight: ${recipe.title}`);
   await expect(page.getByText("Tuesday · Taco Tuesday")).toBeVisible();
@@ -20,8 +19,7 @@ test("Tuesday 17:00 is cook: tonight's recipe at the planned servings", async ({
 });
 
 test("Thursday 17:00 with a typed dinner offers its link and Make this a recipe", async ({ page }) => {
-  await mockApi(page);
-  await page.clock.setFixedTime(at("2026-12-03T17:00:00-05:00"));
+  await mockApi(page, { now: at("2026-12-03T17:00:00-05:00") });
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Tonight: tacos");
   await expect(page.getByRole("link", { name: "instagram.com" })).toHaveAttribute("href", "https://www.instagram.com/reel/abc/");
@@ -30,8 +28,7 @@ test("Thursday 17:00 with a typed dinner offers its link and Make this a recipe"
 });
 
 test("Wednesday 14:00 with tonight open is plan, and Pick opens the flow at Wednesday", async ({ page }) => {
-  await mockApi(page);
-  await page.clock.setFixedTime(at("2026-12-02T14:00:00-05:00"));
+  await mockApi(page, { now: at("2026-12-02T14:00:00-05:00") });
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plan this week");
   await expect(page.getByText(/3 of 7 dinners picked/)).toBeVisible();
@@ -41,8 +38,7 @@ test("Wednesday 14:00 with tonight open is plan, and Pick opens the flow at Wedn
 });
 
 test("Sunday 14:00 plans next week", async ({ page }) => {
-  await mockApi(page);
-  await page.clock.setFixedTime(at("2026-11-29T14:00:00-05:00"));
+  await mockApi(page, { now: at("2026-11-29T14:00:00-05:00") });
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Plan next week");
   await expect(page.getByText(/Dec 6 – Dec 12/)).toBeVisible();
@@ -50,8 +46,7 @@ test("Sunday 14:00 plans next week", async ({ page }) => {
 });
 
 test("Tuesday 20:40 is log: Out under breakfast, a snack, then done", async ({ page }) => {
-  const calls = await mockApi(page);
-  await page.clock.setFixedTime(at("2026-12-01T20:40:00-05:00"));
+  const calls = await mockApi(page, { now: at("2026-12-01T20:40:00-05:00") });
   await page.goto("/today");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("How did today go?");
 
@@ -83,8 +78,7 @@ test("Tuesday 20:40 is log: Out under breakfast, a snack, then done", async ({ p
 });
 
 test("Log needs text for Other", async ({ page }) => {
-  await mockApi(page);
-  await page.clock.setFixedTime(at("2026-12-01T21:00:00-05:00"));
+  await mockApi(page, { now: at("2026-12-01T21:00:00-05:00") });
   await page.goto("/today");
   await page.getByRole("radiogroup", { name: "Dinner" }).getByRole("radio", { name: "Other" }).click();
   await page.getByRole("button", { name: "Save today" }).click();
@@ -92,8 +86,7 @@ test("Log needs text for Other", async ({ page }) => {
 });
 
 test("the Week tab: past empty dinners don't ask to plan, and the lock lives in the slot sheet", async ({ page }) => {
-  await mockApi(page);
-  await page.clock.setFixedTime(at("2026-12-05T10:00:00-05:00"));
+  await mockApi(page, { now: at("2026-12-05T10:00:00-05:00") });
   await page.goto("/week");
   const sticky = page.getByRole("button", { name: "Fill breakfasts & lunches" });
   await expect(sticky).toBeVisible();

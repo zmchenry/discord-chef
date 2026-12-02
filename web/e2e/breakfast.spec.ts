@@ -98,9 +98,8 @@ async function plannedWeek(page: Page) {
 }
 
 test("the breakfast step: weekday picks, a morning out, Make puts one back, and lunches next", async ({ page }) => {
-  await mockApi(page);
+  await mockApi(page, { now: new Date("2026-11-29T14:00:00-05:00") });
   const fills = await plannedWeek(page);
-  await page.clock.setFixedTime(new Date("2026-11-29T14:00:00-05:00"));
   await page.goto("/today");
   await page.getByRole("button", { name: "Pick Saturday" }).click();
   await page.getByRole("button", { name: "Skip for now" }).click();
