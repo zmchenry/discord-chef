@@ -19,7 +19,6 @@ INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('lemons'
 INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('lime juice', 'Pantry', 0, 1);
 INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('milk', 'Dairy & Eggs', 1, 1);
 INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('monterey jack cheese', 'Dairy & Eggs', 1, 1);
-INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('mozzarella cheese', 'Dairy & Eggs', 1, 1);
 INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('naan', 'Bakery', 1, 1);
 INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('olive oil', 'Pantry', 0, 1);
 INSERT INTO ingredients (name, section, perishable, created_at) VALUES ('pasta', 'Pantry', 0, 1);

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 
 import { afterEach, expect, it } from 'vitest'
 
+import { recipesNeedingAmounts } from '../src/nutrition/amounts'
 import { parseSteps } from '../../shared/recipeStructure'
 import { applyMigration, applySqlFile, createTestDb, type TestDb } from './setup/testDb'
 
@@ -17,6 +18,7 @@ const KALE_PESTO = '484d04dc-edba-4d00-84a2-d3b2ee0a5f68'
 const NEW_INGREDIENTS = [
   'ground cumin',
   'cayenne pepper',
+  'plain non-fat yogurt',
   'pickled jalapeños',
   'chicken thighs',
   'lemon juice',
@@ -24,8 +26,11 @@ const NEW_INGREDIENTS = [
   'ginger',
   'tomato passata',
   'heavy cream',
+  'basmati rice',
   'walnuts',
   'cherry tomatoes',
+  'fresh mozzarella',
+  'fine sea salt',
 ]
 
 let testDb: TestDb
@@ -87,15 +92,24 @@ it('fills the four recipes from their pages', async () => {
     expect(r.notes).toMatch(/^Re-import from link to fill in steps\.\n\nSteps, servings and ingredients from [a-z.]+, imported 2026-12\.$/)
   }
 
-  const chicken = (await lines(db, BUTTER_CHICKEN))[2]
-  expect(chicken).toMatchObject({ raw_text: '1 1/2 lb chicken thigh fillets, cut into bite-size pieces', name: 'chicken thighs', quantity: 1.5, unit: 'lb', group_label: 'Marinade' })
+  const butter = await lines(db, BUTTER_CHICKEN)
+  expect(butter[8]).toMatchObject({ raw_text: '1 1/2 lb chicken thigh fillets, cut into bite-size pieces', name: 'chicken thighs', quantity: 1.5, unit: 'lb', group_label: 'Marinade' })
+  expect([...new Set(butter.map((l) => l.group_label))]).toEqual(['Marinade', 'Curry', 'To serve'])
+  expect(butter[14]).toMatchObject({ raw_text: 'Basmati rice or white rice', name: 'basmati rice', quantity: null })
+  expect(butter[16]).toMatchObject({ raw_text: 'Naan', quantity: 4 })
+
   const beef = await lines(db, BEEF_BOWL)
   expect(beef).toHaveLength(14)
-  expect(beef[4]).toMatchObject({ raw_text: 'Lettuce', quantity: 1, unit: 'head', group_label: 'Bowl components' })
+  expect(beef[6]).toMatchObject({ raw_text: '50 g yogurt, non-fat, plain', name: 'plain non-fat yogurt' })
+  expect(beef[13]).toMatchObject({ raw_text: 'Romaine lettuce, chopped', name: 'romaine lettuce', quantity: null, unit: null, group_label: 'Bowl components' })
 
-  expect(await estimatedPositions(db, BEEF_BOWL)).toEqual([4, 5])
-  expect(await estimatedPositions(db, BUTTER_CHICKEN)).toEqual([0, 1])
+  expect(await estimatedPositions(db, BEEF_BOWL)).toEqual([])
+  expect(await estimatedPositions(db, BUTTER_CHICKEN)).toEqual([16])
   expect(await estimatedPositions(db, KALE_PESTO)).toEqual([])
+  expect(await estimatedPositions(db, MUFFINS)).toEqual([])
+
+  const due = await recipesNeedingAmounts(db, 10)
+  expect(due.filter((id) => [BEEF_BOWL, BUTTER_CHICKEN, MUFFINS, KALE_PESTO].includes(id))).toEqual([])
 
   const scratch = await db.prepare(`SELECT name FROM sqlite_master WHERE name = '_m0025'`).first()
   expect(scratch).toBeNull()
