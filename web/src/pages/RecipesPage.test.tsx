@@ -58,6 +58,21 @@ describe("RecipesPage", () => {
     await waitFor(() => expect(fetch).toHaveBeenLastCalledWith("/api/recipes?q=taco&tag=dinner", expect.anything()));
   });
 
+  it("filters to the suggested recipes", async () => {
+    const fetch = mockFetch([{ ...tacos, tags: ["breakfast", "suggested"] }]);
+    renderAt(<RecipesPage />, { path: "/recipes" });
+    await userEvent.click(await screen.findByRole("button", { name: "Suggested" }));
+    await waitFor(() => expect(fetch).toHaveBeenLastCalledWith("/api/recipes?tag=suggested", expect.anything()));
+    expect(screen.getByRole("button", { name: "Suggested" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("link", { name: /chicken tacos/i })).toHaveTextContent("Suggested");
+  });
+
+  it("shows a tag reached from a recipe page as the active filter", async () => {
+    mockFetch([tacos]);
+    renderAt(<RecipesPage />, { path: "/recipes?tag=make-ahead" });
+    expect(await screen.findByRole("button", { name: "Make ahead" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("shows the API error message", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "unauthenticated" }, { status: 401 })));
     renderAt(<RecipesPage />, { path: "/recipes" });

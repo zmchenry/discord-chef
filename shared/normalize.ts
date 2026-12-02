@@ -334,6 +334,7 @@ export const TAGS: readonly TagDef[] = [
   { value: 'treat', label: 'Treat', kind: 'attribute' },
   { value: 'leftovers-friendly', label: 'Leftovers-friendly', kind: 'attribute' },
   { value: 'kid-friendly', label: 'Kid-friendly', kind: 'attribute' },
+  { value: 'suggested', label: 'Suggested', kind: 'attribute' },
 ]
 export const MEAL_TAGS = TAGS.filter((t) => t.kind === 'meal').map((t) => t.value)
 

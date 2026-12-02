@@ -10,7 +10,7 @@ import { useRecipes } from "../lib/queries";
 
 import { MEAL_TAGS, tagLabel } from "../../../shared/normalize";
 
-const MEAL_FILTERS = MEAL_TAGS;
+const FILTERS = [...MEAL_TAGS, "suggested"];
 
 export function RecipesPage() {
   const [params, setParams] = useSearchParams();
@@ -73,10 +73,10 @@ export function RecipesPage() {
         {/* One line: tighter chips fit on a phone; narrower screens scroll sideways. */}
         <div
           role="group"
-          aria-label="Filter by meal"
+          aria-label="Filter recipes"
           className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {[undefined, ...MEAL_FILTERS].map((t) => {
+          {[undefined, ...FILTERS, ...(tag && !FILTERS.includes(tag) ? [tag] : [])].map((t) => {
             const active = tag === t;
             return (
               <button
